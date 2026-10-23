@@ -4,28 +4,99 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { NavigationRouter, RestAPI } from "@webpack/common";
+import { RestAPI } from "@webpack/common";
 
 import { addQuestToHistory } from "../core/db";
 import { withRetry } from "../core/http";
-import { log, sleep } from "../core/state";
+import { debugLog, getRemainingRateLimitSec, isCurrentlyRateLimited, log, markRateLimited, sleep } from "../core/state";
 import { QuestActions, QuestsStore } from "../core/stores";
 import { settings } from "../settings";
 import { Quest, QuestTaskInfo, SUPPORTED_TASKS, SupportedTask } from "../types";
 
+export const failedEnrollmentQuestIds = new Set<string>();
+
+export function clearFailedEnrollmentCache(): void {
+    failedEnrollmentQuestIds.clear();
+}
+
+export function getQuestName(quest: Quest): string {
+    return quest.config?.messages?.questName ||
+        quest.config?.messages?.quest_name ||
+        quest.config?.messages?.gameTitle ||
+        quest.config?.messages?.game_title ||
+        "Unknown Quest";
+}
+
+export function getQuestExpiresAt(quest: Quest): string {
+    return quest.config?.expiresAt ||
+        quest.config?.expires_at ||
+        (quest as any)?.expiresAt ||
+        (quest as any)?.expires_at ||
+        "";
+}
+
+export function getQuestStartsAt(quest: Quest): string {
+    return quest.config?.startsAt ||
+        (quest.config as any)?.starts_at ||
+        (quest as any)?.startsAt ||
+        (quest as any)?.starts_at ||
+        "";
+}
+
+export function isQuestExpired(quest: Quest): boolean {
+    const expiresAt = getQuestExpiresAt(quest);
+    if (!expiresAt) return false;
+    const time = new Date(expiresAt).getTime();
+    return !isNaN(time) && time <= Date.now();
+}
+
+export function isQuestStarted(quest: Quest): boolean {
+    const startsAt = getQuestStartsAt(quest);
+    if (!startsAt) return true;
+    const time = new Date(startsAt).getTime();
+    return isNaN(time) || time <= Date.now();
+}
+
+export function isQuestValidForEnrollment(quest: Quest): boolean {
+    if (!quest || !quest.id) return false;
+    if (failedEnrollmentQuestIds.has(quest.id)) return false;
+
+    const status = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
+    const isCompleted = !!(status?.completedAt || status?.completed_at);
+    if (isCompleted) return false;
+
+    const isEnrolled = !!(status?.enrolledAt || status?.enrolled_at);
+    if (isEnrolled) return false;
+
+    if (isQuestExpired(quest)) return false;
+    if (!isQuestStarted(quest)) return false;
+
+    const info = getTaskInfo(quest);
+    if (!info.name) return false;
+
+    const { store } = settings;
+    if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
+    if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
+
+    return true;
+}
+
 export function getTaskInfo(quest: Quest): QuestTaskInfo {
-    const config = quest.config.taskConfig ?? quest.config.taskConfigV2;
+    const rawConfig = quest.config as any;
+    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
+    const rawStatus = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
     const taskName = SUPPORTED_TASKS.find(t => config?.tasks?.[t] != null);
     return {
         name: taskName,
         target: (taskName && config?.tasks?.[taskName]?.target) || 0,
-        progress: (taskName && quest.userStatus?.progress?.[taskName]?.value) || 0
+        progress: (taskName && rawStatus?.progress?.[taskName]?.value) || 0
     };
 }
 
 export function getTaskApplicationId(quest: Quest, taskName: SupportedTask): string | undefined {
-    const config = quest.config.taskConfig ?? quest.config.taskConfigV2;
-    return config?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config.application?.id;
+    const rawConfig = quest.config as any;
+    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
+    return config?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config?.application?.id;
 }
 
 export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
@@ -34,22 +105,35 @@ export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
 
     const rewards = quest.config?.rewards ||
         (quest.config as any)?.rewardsConfig?.rewards ||
+        (quest.config as any)?.rewards_config?.rewards ||
         (quest as any)?.rewardsConfig?.rewards ||
+        (quest as any)?.rewards_config?.rewards ||
         (quest as any)?.rewards;
 
     if (rewards && rewards.length > 0) {
-        name = rewards[0].messages?.nameWithArticle || rewards[0].messages?.name || rewards[0].name || name;
-        if (rewards[0].orbQuantity) {
-            orbs = rewards[0].orbQuantity;
+        const first = rewards[0];
+        name = first.messages?.nameWithArticle ||
+            first.messages?.name_with_article ||
+            first.messages?.name ||
+            first.name ||
+            name;
+        if (first.premiumOrbQuantity || first.premium_orb_quantity || first.orbQuantity || first.orb_quantity) {
+            orbs = first.premiumOrbQuantity || first.premium_orb_quantity || first.orbQuantity || first.orb_quantity || 0;
         }
-    } else if ((quest.config as any)?.messages?.rewardName) {
-        name = (quest.config as any).messages.rewardName;
+    } else if ((quest.config as any)?.messages?.rewardName || (quest.config as any)?.messages?.reward_name) {
+        name = (quest.config as any).messages.rewardName || (quest.config as any).messages.reward_name;
     }
 
     if (!orbs) {
         orbs = (quest.config as any)?.rewardsConfig?.orbQuantity ||
+            (quest.config as any)?.rewards_config?.orb_quantity ||
+            (quest.config as any)?.rewardsConfig?.premiumOrbQuantity ||
+            (quest.config as any)?.rewards_config?.premium_orb_quantity ||
             (quest.config as any)?.orbQuantity ||
+            (quest.config as any)?.orb_quantity ||
             (quest.userStatus as any)?.orbQuantityClaimed ||
+            (quest.user_status as any)?.orb_quantity_claimed ||
+            (quest as any)?.user_status?.orb_quantity_claimed ||
             0;
     }
 
@@ -62,7 +146,7 @@ export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
         if (orbs > 0) {
             name = `${orbs} Discord Orbs`;
         } else {
-            console.warn("[QuestManager] Could not determine reward for quest:", quest.config?.messages?.questName, quest);
+            console.warn("[QuestManager] Could not determine reward for quest:", getQuestName(quest), quest);
         }
     }
 
@@ -81,7 +165,7 @@ export function sortQuests(quests: Quest[]): Quest[] {
             const isActB = getTaskInfo(b).name?.includes("ACTIVITY") ? 1 : 0;
             return isActB - isActA;
         } else {
-            return new Date(a.config.expiresAt).getTime() - new Date(b.config.expiresAt).getTime();
+            return new Date(getQuestExpiresAt(a)).getTime() - new Date(getQuestExpiresAt(b)).getTime();
         }
     });
 }
@@ -92,8 +176,12 @@ export function buildQueue(): Quest[] {
     const quests = [...QuestsStore.quests.values()] as Quest[];
     const filtered = quests
         .filter(x => {
-            if (!x.userStatus?.enrolledAt || x.userStatus?.completedAt) return false;
-            if (new Date(x.config.expiresAt).getTime() <= Date.now()) return false;
+            const status = x.userStatus ?? x.user_status ?? (x as any)?.user_status;
+            const enrolledAt = status?.enrolledAt ?? status?.enrolled_at;
+            const completedAt = status?.completedAt ?? status?.completed_at;
+            if (!enrolledAt || completedAt) return false;
+
+            if (isQuestExpired(x)) return false;
 
             const info = getTaskInfo(x);
             if (!info.name) return false;
@@ -111,8 +199,12 @@ export function getUnenrolledQuests(): Quest[] {
     const { store } = settings;
     const quests = [...QuestsStore.quests.values()] as Quest[];
     return quests.filter(x => {
-        if (x.userStatus?.enrolledAt || x.userStatus?.completedAt) return false;
-        if (new Date(x.config.expiresAt).getTime() <= Date.now()) return false;
+        const status = x.userStatus ?? x.user_status ?? (x as any)?.user_status;
+        const enrolledAt = status?.enrolledAt ?? status?.enrolled_at;
+        const completedAt = status?.completedAt ?? status?.completed_at;
+        if (enrolledAt || completedAt) return false;
+
+        if (isQuestExpired(x)) return false;
 
         const info = getTaskInfo(x);
         if (!info.name) return false;
@@ -130,24 +222,37 @@ export function getAllQuests(): Quest[] {
 }
 
 export async function enroll(quest: Quest): Promise<boolean> {
-    if (quest.userStatus?.enrolledAt) return true;
+    if (!quest?.id) return false;
+
+    const status = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
+    const isStoreEnrolled = !!(QuestsStore?.quests?.get(quest.id)?.userStatus?.enrolledAt || (QuestsStore?.quests?.get(quest.id) as any)?.user_status?.enrolled_at);
+    if (status?.enrolledAt || status?.enrolled_at || isStoreEnrolled) return true;
+
+    if (isCurrentlyRateLimited()) {
+        const remaining = getRemainingRateLimitSec();
+        const mins = Math.ceil(remaining / 60);
+        const timeStr = remaining > 60 ? `~${mins}m (${remaining}s)` : `${remaining}s`;
+        debugLog(`[QuestManager] Skipping enroll for "${getQuestName(quest)}": Rate limit active (${timeStr} remaining)`);
+        return false;
+    }
+    if (failedEnrollmentQuestIds.has(quest.id)) return false;
+
+    const questName = getQuestName(quest);
+
+    if (isQuestExpired(quest)) {
+        failedEnrollmentQuestIds.add(quest.id);
+        debugLog(`[QuestManager] Skipping expired quest: "${questName}"`);
+        return false;
+    }
+
+    if (!isQuestStarted(quest)) {
+        debugLog(`[QuestManager] Skipping quest not started yet: "${questName}"`);
+        return false;
+    }
+
     try {
-        if (QuestActions && typeof QuestActions.enrollInQuest === "function") {
-            try {
-                await QuestActions.enrollInQuest(quest.id, { location: 11, platform: 0 });
-            } catch {
-                await withRetry(() => RestAPI.post({
-                    url: `/quests/${quest.id}/enroll`,
-                    body: {
-                        location: 11,
-                        platform: 0,
-                        is_targeted: quest.isTargeted ?? quest.is_targeted ?? false,
-                        traffic_metadata_sealed: quest.trafficMetadata ?? quest.traffic_metadata_sealed ?? null
-                    }
-                }));
-            }
-        } else {
-            await withRetry(() => RestAPI.post({
+        await Promise.race([
+            RestAPI.post({
                 url: `/quests/${quest.id}/enroll`,
                 body: {
                     location: 11,
@@ -155,17 +260,42 @@ export async function enroll(quest: Quest): Promise<boolean> {
                     is_targeted: quest.isTargeted ?? quest.is_targeted ?? false,
                     traffic_metadata_sealed: quest.trafficMetadata ?? quest.traffic_metadata_sealed ?? null
                 }
-            }));
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("RestAPI timeout")), 8000))
+        ]);
+
+        if (QuestActions && typeof QuestActions.fetchQuests === "function") {
+            try { QuestActions.fetchQuests(); } catch {}
         }
 
-        log(`Enrolled: ${quest.config.messages.questName}`, "success", true);
+        log(`Enrolled: ${questName}`, "success", true);
         quest.userStatus = quest.userStatus || {};
         quest.userStatus.enrolledAt = new Date().toISOString();
-        await sleep(1500);
+        const storeQuest = QuestsStore?.quests?.get(quest.id);
+        if (storeQuest) {
+            storeQuest.userStatus = storeQuest.userStatus || {};
+            storeQuest.userStatus.enrolledAt = storeQuest.userStatus.enrolledAt || quest.userStatus.enrolledAt;
+        }
+        await sleep(500);
         return true;
-    } catch (e) {
+    } catch (e: any) {
         console.error("[QuestManager]", e);
-        log(`Enrollment failed: ${quest.config.messages.questName}`, "error", true);
+        const is429 = e?.status === 429;
+        if (is429) {
+            const retryAfterSec = typeof e?.body?.retry_after === "number"
+                ? e.body.retry_after
+                : typeof e?.headers?.["retry-after"] === "string"
+                    ? parseFloat(e.headers["retry-after"])
+                    : 60;
+            markRateLimited(retryAfterSec);
+            const remaining = getRemainingRateLimitSec();
+            const mins = Math.ceil(remaining / 60);
+            const timeStr = remaining > 60 ? `~${mins} min (${remaining}s)` : `${remaining}s`;
+            log(`⚠️ Rate limited on enrollment: Discord requires waiting ${timeStr}.`, "warn", true);
+        } else {
+            failedEnrollmentQuestIds.add(quest.id);
+            log(`Enrollment failed: ${questName}`, "error", true);
+        }
         return false;
     }
 }
@@ -225,9 +355,10 @@ export async function claimQuestReward(quest: Quest): Promise<{ success: boolean
 
         const reward = getQuestReward(quest);
         const taskInfo = getTaskInfo(quest);
+        const questName = getQuestName(quest);
         await addQuestToHistory(
             quest.id,
-            quest.config.messages.questName,
+            questName,
             reward.name,
             reward.orbs,
             code,
@@ -237,15 +368,12 @@ export async function claimQuestReward(quest: Quest): Promise<{ success: boolean
         if (code) {
             log(`Reward claimed! Promo code saved: ${code} 🎁`, "success", true);
         } else {
-            log(`Claim triggered: ${quest.config.messages.questName}`, "success", true);
+            log(`Claim triggered: ${questName}`, "success", true);
         }
         return { success: true, code };
     } catch (e) {
         console.error("[QuestManager]", e);
-        log("Failed to claim reward. Redirecting for manual claim...", "warn", true);
-        try {
-            NavigationRouter.transitionTo("/quest-home");
-        } catch { }
+        log("Failed to claim reward.", "warn", true);
         return { success: false };
     }
 }

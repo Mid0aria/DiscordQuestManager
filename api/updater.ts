@@ -45,7 +45,7 @@ export async function applyUpdate() {
     const Native = getNativeBridge() as any;
     if (!Native) return;
 
-    showToast("Downloading QuestManager update...", "message");
+    showToast({ text: "Downloading QuestManager update..." });
 
     const pullRes = await Native.questManagerUpdate();
     if (!pullRes.ok) {
@@ -55,7 +55,7 @@ export async function applyUpdate() {
 
     const { VencordNative } = (window as any);
     if (VencordNative && VencordNative.updater) {
-        showToast("Rebuilding Vencord...", "message");
+        showToast({ text: "Rebuilding Vencord..." });
         const buildRes = await VencordNative.updater.rebuild();
         if (!buildRes.ok) {
             log("Build failed. You may need to manually build Vencord.", "error", true);

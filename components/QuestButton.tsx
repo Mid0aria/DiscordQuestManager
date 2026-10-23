@@ -6,6 +6,7 @@
 
 import { React, Tooltip, useEffect, useState } from "@webpack/common";
 
+import { getQuestName } from "../api/questApi";
 import { AppState } from "../core/state";
 import { openQuestManagerModal } from "./QuestModal";
 
@@ -43,26 +44,28 @@ export function QuestIcon({ size = 20 }: { size?: number; }) {
 
 export function QuestHeaderButton() {
     const handleClick = () => openQuestManagerModal();
-    const getRunningTitle = () => AppState.currentQuest?.config?.application?.name || AppState.currentQuest?.config?.messages?.questName;
 
-    const [runningInfo, setRunningInfo] = useState<{ active: boolean; title?: string }>({
+    const getRunningTitle = () =>
+        AppState.currentQuest ? getQuestName(AppState.currentQuest) : undefined;
+
+    const [status, setStatus] = useState<{ active: boolean; title?: string }>({
         active: AppState.activeWorker,
         title: getRunningTitle()
     });
 
     useEffect(() => {
-        const interval = setInterval(() => {
-            const active = AppState.activeWorker;
-            const title = getRunningTitle();
-            if (active !== runningInfo.active || title !== runningInfo.title) {
-                setRunningInfo({ active, title });
+        const timer = setInterval(() => {
+            const currentActive = AppState.activeWorker;
+            const currentTitle = getRunningTitle();
+            if (currentActive !== status.active || currentTitle !== status.title) {
+                setStatus({ active: currentActive, title: currentTitle });
             }
         }, 1000);
-        return () => clearInterval(interval);
-    }, [runningInfo]);
+        return () => clearInterval(timer);
+    }, [status]);
 
-    const tooltipText = runningInfo.active && runningInfo.title
-        ? `Quest Manager (Active: ${runningInfo.title})`
+    const tooltipText = status.active && status.title
+        ? `Quest Manager (Active: ${status.title})`
         : "Quest Manager";
 
     return (
@@ -83,9 +86,10 @@ export function QuestHeaderButton() {
                     aria-label={tooltipText}
                 >
                     <QuestIcon size={20} />
-                    {runningInfo.active && <span className="vc-quest-header-btn-badge" />}
+                    {status.active && <span className="vc-quest-header-btn-badge" />}
                 </div>
             )}
         </Tooltip>
     );
 }
+

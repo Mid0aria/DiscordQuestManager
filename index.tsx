@@ -18,6 +18,7 @@ import { openQuestManagerModal } from "./components/QuestModal";
 import { mountOverlay, unmountOverlay } from "./components/QuestOverlay";
 import { startExpiryWatcher, stopExpiryWatcher } from "./core/expiryWatcher";
 import { AppState, log, setRunning } from "./core/state";
+import { scanRegionsNow, startVpnScanner, stopVpnScanner } from "./core/vpnScanner";
 import { initQueue, stopAndCleanup } from "./core/worker";
 import { settings } from "./settings";
 
@@ -31,6 +32,7 @@ export default definePlugin({
     settings,
     toolboxActions: {
         "Quest Manager": () => openQuestManagerModal(),
+        "Scan Regional Quests (VPN)": () => scanRegionsNow({ manual: true }),
         "Toggle Quest Overlay": () => {
             settings.store.showOverlay = !settings.store.showOverlay;
         }
@@ -51,7 +53,7 @@ export default definePlugin({
         if (!e) return;
         try {
             const btn = (
-                <ErrorBoundary noop={true} key="quest-btn">
+                <ErrorBoundary noop={true} key="quest-manager-header-btn">
                     <QuestHeaderButton />
                 </ErrorBoundary>
             );
@@ -61,13 +63,13 @@ export default definePlugin({
                 e.toolbar = (...args: any[]) => {
                     const res = origToolbar(...args);
                     if (Array.isArray(res)) {
-                        if (res.some((item: any) => item?.key === "quest-btn")) return res;
+                        if (res.some((item: any) => item?.key === "quest-manager-header-btn")) return res;
                         return [btn, ...res];
                     }
                     return [btn, res];
                 };
             } else if (Array.isArray(e.toolbar)) {
-                if (!e.toolbar.some((item: any) => item?.key === "quest-btn")) {
+                if (!e.toolbar.some((item: any) => item?.key === "quest-manager-header-btn")) {
                     e.toolbar = [btn, ...e.toolbar];
                 }
             } else if (e.toolbar) {
@@ -76,7 +78,7 @@ export default definePlugin({
                 e.toolbar = [btn];
             }
         } catch (err) {
-            console.error("[QuestManager] addIconToToolBar error:", err);
+            console.error("[QuestManager] Failed to inject toolbar icon:", err);
         }
     },
 
@@ -106,12 +108,14 @@ export default definePlugin({
 
         mountOverlay();
         startExpiryWatcher();
+        startVpnScanner();
     },
 
     isRunning: false,
 
     stop() {
         this.isRunning = false;
+        stopVpnScanner();
         stopAndCleanup();
         unmountOverlay();
         stopExpiryWatcher();
