@@ -297,15 +297,14 @@ export function removeFromQueue(questId: string): void {
     notifyStateChange();
 }
 
-export function moveQueueItem(questId: string, direction: "up" | "down"): void {
-    const idx = AppState.queue.findIndex(q => q.id === questId);
-    if (idx === -1) return;
-
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= AppState.queue.length) return;
+/** Swaps two queued quests; callers pass visible neighbours so reordering works while the list is filtered. */
+export function swapQueueItems(firstId: string, secondId: string): void {
+    const a = AppState.queue.findIndex(q => q.id === firstId);
+    const b = AppState.queue.findIndex(q => q.id === secondId);
+    if (a === -1 || b === -1 || a === b) return;
 
     const newQueue = [...AppState.queue];
-    [newQueue[idx], newQueue[swapIdx]] = [newQueue[swapIdx], newQueue[idx]];
+    [newQueue[a], newQueue[b]] = [newQueue[b], newQueue[a]];
     AppState.queue = newQueue;
     notifyStateChange();
 }

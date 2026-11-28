@@ -12,13 +12,20 @@ export interface ImportResult {
     skipped: number;
 }
 
+const isOptional = (value: unknown, type: "string" | "boolean") => value === undefined || typeof value === type;
+
+// Optional fields are checked too: the stats view calls string methods on them and would crash on bad data.
 function isHistoryEntry(value: any): value is QuestHistoryEntry {
     return value != null
         && typeof value.id === "string"
         && typeof value.name === "string"
         && typeof value.date === "string"
         && typeof value.rewardName === "string"
-        && typeof value.orbs === "number";
+        && typeof value.orbs === "number"
+        && isOptional(value.code, "string")
+        && isOptional(value.taskType, "string")
+        && isOptional(value.expiresAt, "string")
+        && isOptional(value.codeUsed, "boolean");
 }
 
 /** Returns the history entries of an exported stats file, or null when the file isn't one. */

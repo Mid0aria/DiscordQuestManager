@@ -9,7 +9,7 @@ import { React, showToast } from "@webpack/common";
 import { claimQuestReward, getAllQuests, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getUnenrolledQuests } from "../../api/questApi";
 import { AppState, getRemainingRateLimitSec, isCurrentlyRateLimited } from "../../core/state";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../../core/vpnScanner";
-import { enrollAll, enrollQuest, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker } from "../../core/worker";
+import { enrollAll, enrollQuest, initQueue, pauseWorker, removeFromQueue, resumeWorker, runWorker, swapQueueItems } from "../../core/worker";
 import { settings } from "../../settings";
 import { Quest } from "../../types";
 import { ButtonCompat } from "../ButtonCompat";
@@ -225,10 +225,10 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter, onHi
                                     quest={q}
                                     isActive={q.id === currentQuest?.id}
                                     onRemove={() => removeFromQueue(q.id)}
-                                    onMoveUp={() => moveQueueItem(q.id, "up")}
-                                    onMoveDown={() => moveQueueItem(q.id, "down")}
+                                    onMoveUp={() => swapQueueItems(q.id, filteredQueue[i - 1].id)}
+                                    onMoveDown={() => swapQueueItems(q.id, filteredQueue[i + 1].id)}
                                     canMoveUp={i > 0}
-                                    canMoveDown={i < queue.length - 1}
+                                    canMoveDown={i < filteredQueue.length - 1}
                                 />
                             ))
                         )}

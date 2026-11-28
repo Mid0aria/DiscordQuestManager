@@ -315,7 +315,8 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
 }
 
 export function startVpnScanner(runInitialScan = true): void {
-    stopVpnScanner();
+    // Only reschedule here; a scan that is already running must keep its lock.
+    clearScannerTimers();
 
     if (!settings.store.autoScanNewQuests) {
         debugLog("[Quest Scanner] Auto-scanner is disabled in settings.");
@@ -356,7 +357,7 @@ export function resetScannerLock(): void {
     log("🔄 Quest scanner state lock has been reset.", "info", true);
 }
 
-export function stopVpnScanner(): void {
+function clearScannerTimers(): void {
     if (scanIntervalTimer) {
         clearInterval(scanIntervalTimer);
         scanIntervalTimer = null;
@@ -365,6 +366,10 @@ export function stopVpnScanner(): void {
         clearTimeout(initialScanTimer);
         initialScanTimer = null;
     }
+}
+
+export function stopVpnScanner(): void {
+    clearScannerTimers();
     isScanning = false;
     currentRegion = null;
     notifyStateChange();

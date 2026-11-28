@@ -46,6 +46,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     const [platformFilter, setPlatformFilter] = useState<string | null>(null);
 
     useQuestState();
+    settings.use(["debugMode"]);
 
     useEffect(() => {
         if (AppState.queue.length === 0) initQueue();
@@ -58,8 +59,9 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     }, [activeTab]);
 
     // Plugin state re-renders through useQuestState; only the IndexedDB-backed stats need reloading.
+    // Reload whenever stats were loaded once, so the Reward Vault badge stays current after claims.
     const onHistoryChanged = () => {
-        if (activeTab === "stats" || activeTab === "vault") reloadStats();
+        if (userStats) reloadStats();
     };
 
     const analytics = useMemo(() => computeAnalytics(userStats), [userStats]);

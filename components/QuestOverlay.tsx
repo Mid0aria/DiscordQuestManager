@@ -87,6 +87,8 @@ function GripIcon() {
 
 export function QuestOverlay() {
     useQuestState();
+    // Settings don't emit plugin state events, so subscribe to the ones that change how the overlay renders.
+    settings.use(["showOverlay", "overlayStyle", "overlayOpacity", "overlayAutoHide"]);
     const now = Date.now();
     const [minimized, setMinimized] = useState(false);
     const [position, setPosition] = useState<OverlayPosition | null>(null);
