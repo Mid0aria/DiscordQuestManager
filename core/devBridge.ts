@@ -119,6 +119,7 @@ const ROUTES = [
     "GET  /logs?since=<id>&limit=<n>",
     "GET  /settings",
     "GET  /history",
+    "GET  /theme?vars=text-default,background-primary",
     "POST /actions/scan            body: { vpnOnly?: boolean }  ?wait=1 to await the result",
     "POST /actions/run",
     "POST /actions/pause",
@@ -153,6 +154,15 @@ async function route({ method, path, query, body }: DevBridgeRequest): Promise<D
             }
             case "settings":
                 return ok(redactedSettings());
+            case "theme": {
+                // Resolves CSS variables where plugin UI renders, to check which Discord tokens exist.
+                const names = (query.vars || "").split(",").map(v => v.trim()).filter(Boolean);
+                const style = getComputedStyle(document.querySelector("#app-mount") ?? document.body);
+                return ok({
+                    htmlClass: document.documentElement.className,
+                    vars: Object.fromEntries(names.map(n => [n, style.getPropertyValue(n.startsWith("--") ? n : `--${n}`).trim() || null]))
+                });
+            }
             case "history": {
                 const stats = await getUserStats();
                 // Reward codes are redeemable secrets; the bridge only needs to show that one exists.

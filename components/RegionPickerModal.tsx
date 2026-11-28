@@ -314,7 +314,7 @@ export function RegionPickerSettingsButton() {
     const items = regionsStr.split(",").map(r => r.trim()).filter(Boolean);
 
     return (
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%", marginTop: "6px" }}>
+        <div className="vc-quest-theme" style={{ display: "flex", flexDirection: "column", gap: "10px", width: "100%", marginTop: "6px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
                 <ButtonCompat
                     color={ButtonCompat.Colors.BRAND}

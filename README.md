@@ -71,7 +71,7 @@ Everything is configurable in the plugin settings or the dashboard's Settings ta
 |---|---|---|
 | `autoClaimRewards` | off | |
 | `notifyOnNew` | on | |
-| `logLevel` | all | Or completions only, errors only, silent |
+| `logLevel` | completions only | Which notifications also pop up as toasts; all of them are listed in the Activity tab |
 | `enableExpiryWarnings` | on | `expiryWarningHours` before expiry (24) |
 | `playCompletionSound` | on | `soundTheme` and `soundVolume` |
 
@@ -104,7 +104,7 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/state
 
 | Method | Path |
 |---|---|
-| GET | `/state`, `/quests`, `/quests/:id`, `/logs?since=<id>`, `/settings`, `/history` |
+| GET | `/state`, `/quests`, `/quests/:id`, `/logs?since=<id>`, `/settings`, `/history`, `/theme?vars=<names>` |
 | POST | `/actions/scan`, `/actions/run`, `/actions/pause`, `/actions/resume`, `/actions/skip`, `/actions/enroll/:id` |
 
 Browser requests are rejected and the server stops when Debug Mode is turned off.

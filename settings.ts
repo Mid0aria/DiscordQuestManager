@@ -167,8 +167,8 @@ export const settings = definePluginSettings({
     },
     logLevel: {
         type: OptionType.SELECT,
-        description: "Control which toast notifications are shown. Logs are always kept in the Debug tab.",
-        default: "all",
+        description: "Control which notifications also pop up as toasts. Every notification is kept in the Activity tab.",
+        default: "completed_only",
         options: [
             { label: "All Messages", value: "all" },
             { label: "Completions Only", value: "completed_only" },

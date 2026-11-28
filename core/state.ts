@@ -95,11 +95,58 @@ export function clearRateLimit(): void {
     notifyStateChange();
 }
 
+export type LogType = "info" | "success" | "warn" | "error";
+
 export interface DebugLogEntry {
     id: number;
     time: string;
     msg: string;
-    type: "info" | "success" | "warn" | "error";
+    type: LogType;
+}
+
+export interface NotificationEntry {
+    id: string;
+    time: number;
+    msg: string;
+    type: LogType;
+    read: boolean;
+}
+
+const NOTIFICATIONS_STORAGE_KEY = "QM_Notifications";
+const MAX_NOTIFICATIONS = 100;
+// Newest first. Every log() with showNotification lands here, whether or not a toast was shown.
+let notifications: NotificationEntry[] = [];
+
+DataStore.get<NotificationEntry[]>(NOTIFICATIONS_STORAGE_KEY).then(saved => {
+    if (!Array.isArray(saved)) return;
+    const loadedIds = new Set(notifications.map(n => n.id));
+    notifications = [...notifications, ...saved.filter(n => !loadedIds.has(n.id))].slice(0, MAX_NOTIFICATIONS);
+    notifyStateChange();
+}).catch(() => {});
+
+function persistNotifications() {
+    DataStore.set(NOTIFICATIONS_STORAGE_KEY, notifications).catch(() => {});
+    notifyStateChange();
+}
+
+export const getNotifications = (): readonly NotificationEntry[] => notifications;
+export const getUnreadNotificationCount = () => notifications.filter(n => !n.read).length;
+
+export function markNotificationsRead() {
+    if (!notifications.some(n => !n.read)) return;
+    notifications = notifications.map(n => n.read ? n : { ...n, read: true });
+    persistNotifications();
+}
+
+export function clearNotifications() {
+    notifications = [];
+    persistNotifications();
+}
+
+function addNotification(msg: string, type: LogType) {
+    const entry: NotificationEntry = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, time: Date.now(), msg, type, read: false };
+    notifications = [entry, ...notifications].slice(0, MAX_NOTIFICATIONS);
+    persistNotifications();
 }
 
 let nextLogId = 1;
@@ -128,15 +175,16 @@ export function debugLog(msg: string, ...args: any[]) {
     });
 }
 
-export function log(msg: string, type: "info" | "success" | "warn" | "error" = "info", showNotification = false) {
+export function log(msg: string, type: LogType = "info", showNotification = false) {
     pushLog({
         id: nextLogId++,
         time: new Date().toLocaleTimeString(),
         msg,
         type
     });
+    if (showNotification) addNotification(msg, type);
 
-    const level = settings?.store?.logLevel ?? "all";
+    const level = settings?.store?.logLevel ?? "completed_only";
 
     let shouldShow = true;
     if (level === "none") shouldShow = false;

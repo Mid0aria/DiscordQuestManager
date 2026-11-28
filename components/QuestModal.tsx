@@ -8,22 +8,24 @@ import { ModalContent, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { React, ThemeStore, useEffect, useMemo, useState } from "@webpack/common";
 
 import { getUserStats, UserStats } from "../core/db";
-import { AppState } from "../core/state";
+import { AppState, getUnreadNotificationCount } from "../core/state";
 import { useQuestState } from "../core/useQuestState";
 import { clearLastFailure, initQueue } from "../core/worker";
 import { settings } from "../settings";
 import { DebugView } from "./DebugView";
 import { Icon, IconName } from "./icons";
+import { ActivityTab } from "./modal/ActivityTab";
 import { HeroHeader } from "./modal/HeroHeader";
 import { QuestFilter, QuestsTab } from "./modal/QuestsTab";
 import { computeAnalytics, StatsTab } from "./modal/StatsTab";
 import { VaultFilter, VaultTab } from "./modal/VaultTab";
 import { SettingsView } from "./SettingsView";
 
-type TabId = "quests" | "vault" | "stats" | "settings" | "debug";
+type TabId = "quests" | "activity" | "vault" | "stats" | "settings" | "debug";
 
 const TABS: { id: TabId; label: string; icon?: IconName; }[] = [
     { id: "quests", label: "Quests" },
+    { id: "activity", label: "Activity", icon: "bell" },
     { id: "vault", label: "Reward Vault", icon: "gift" },
     { id: "stats", label: "Analytics", icon: "chart" },
     { id: "settings", label: "Settings", icon: "sliders" },
@@ -61,6 +63,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     };
 
     const analytics = useMemo(() => computeAnalytics(userStats), [userStats]);
+    const unreadCount = getUnreadNotificationCount();
 
     const ModalRootCmp = ModalRoot as any;
     const ModalContentCmp = ModalContent as any;
@@ -101,6 +104,9 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                 {t.id === "vault" && analytics && analytics.promoCodeCount > 0 && (
                                     <span className="vc-quest-tab-badge">{analytics.promoCodeCount}</span>
                                 )}
+                                {t.id === "activity" && activeTab !== "activity" && unreadCount > 0 && (
+                                    <span className="vc-quest-tab-badge">{unreadCount}</span>
+                                )}
                             </button>
                         ))}
                     </div>
@@ -115,6 +121,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                 onHistoryChanged={onHistoryChanged}
                             />
                         )}
+                        {activeTab === "activity" && <ActivityTab />}
                         {activeTab === "vault" && (
                             <VaultTab
                                 userStats={userStats}

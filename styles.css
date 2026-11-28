@@ -1,3 +1,36 @@
+/*
+ * Discord's visual refresh removed the legacy color tokens this stylesheet was written against.
+ * Re-point them to their current equivalents inside plugin UI only, so the rest of the client is untouched.
+ */
+.vc-quest-modal-root,
+#vc-quest-overlay-container,
+.vc-quest-header-btn,
+.vc-quest-theme {
+    --text-normal: var(--text-default);
+    --header-primary: var(--text-strong);
+    --header-secondary: var(--text-subtle);
+    --interactive-normal: var(--interactive-text-default);
+    --interactive-hover: var(--interactive-text-hover);
+    --interactive-active: var(--interactive-text-active);
+    --background-primary: var(--background-base-low);
+    --background-secondary: var(--background-base-lower);
+    --background-tertiary: var(--background-base-lowest);
+    --background-floating: var(--background-surface-highest);
+    --background-modifier-accent: var(--border-subtle);
+    --background-modifier-hover: var(--background-mod-subtle);
+    --background-modifier-selected: var(--background-mod-normal);
+    --background-modifier-active: var(--background-mod-strong);
+    --brand-experiment: var(--brand-500);
+    --brand-experiment-500: var(--brand-500);
+    --info-positive-background: var(--status-positive);
+    --info-warning-background: var(--status-warning);
+    --focus-primary: var(--brand-500);
+    --text-warning: var(--text-feedback-warning);
+    --text-danger: var(--text-feedback-critical);
+    --text-positive: var(--text-feedback-positive);
+    color: var(--text-default);
+}
+
 /* Header Bar Button */
 .vc-quest-header-btn {
     display: inline-flex;
@@ -1104,6 +1137,63 @@
 
 .vc-quest-clickable {
     cursor: pointer;
+}
+
+.vc-quest-activity-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-quest-activity-hint {
+    margin: 6px 0 12px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-activity-item {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    background: var(--background-primary);
+    color: var(--text-normal);
+}
+
+.vc-quest-activity-item.unread {
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 10%, var(--background-primary));
+}
+
+.vc-quest-activity-icon {
+    align-self: center;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-activity-item.success .vc-quest-activity-icon {
+    color: var(--text-feedback-positive, #23a559);
+}
+
+.vc-quest-activity-item.warn .vc-quest-activity-icon {
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-activity-item.error .vc-quest-activity-icon {
+    color: var(--text-feedback-critical, #f23f43);
+}
+
+.vc-quest-activity-msg {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.vc-quest-activity-time {
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-quest-chip-divider {
