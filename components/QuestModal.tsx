@@ -11,6 +11,7 @@ import { calculateQuestETA, calculateTotalQueueETA, claimQuestReward, formatETA,
 import { clearUserHistory, getUserStats, markRewardCodeUsed, QuestHistoryEntry, UserStats } from "../core/db";
 import { AppState, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning } from "../core/state";
 import { QuestsStore } from "../core/stores";
+import { useQuestState } from "../core/useQuestState";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vpnScanner";
 import { clearLastFailure, enrollAll, enrollQuest, getAutoPauseReason, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { settings } from "../settings";
@@ -63,27 +64,21 @@ interface QuestManagerModalProps {
 }
 
 export function QuestManagerModal({ props }: QuestManagerModalProps) {
-    const [now, setNow] = useState(Date.now());
     const [activeTab, setActiveTab] = useState<TabId>("quests");
     const [userStats, setUserStats] = useState<UserStats | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [filterCategory, setFilterCategory] = useState<"all" | "video" | "activity" | "expiring" | "orbs">("all");
     const [vaultFilter, setVaultFilter] = useState<"all" | "unused" | "used">("all");
     const [platformFilter, setPlatformFilter] = useState<string | null>(null);
-    const [vpnScanning, setVpnScanning] = useState(false);
-    const [vpnScanRegion, setVpnScanRegion] = useState<string | null>(null);
+
+    useQuestState();
+    const now = Date.now();
+    const { isScanning: vpnScanning, currentRegion: vpnScanRegion } = getVpnScannerState();
 
     useEffect(() => {
         if (AppState.queue.length === 0) {
             initQueue();
         }
-        const id = setInterval(() => {
-            setNow(Date.now());
-            const vpn = getVpnScannerState();
-            setVpnScanning(vpn.isScanning);
-            setVpnScanRegion(vpn.currentRegion);
-        }, 1000);
-        return () => clearInterval(id);
     }, []);
 
     useEffect(() => {
@@ -192,8 +187,8 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
         };
     }
 
+    // Plugin state re-renders through useQuestState; only the IndexedDB-backed stats need reloading.
     const refresh = () => {
-        setNow(Date.now());
         if (activeTab === "stats" || activeTab === "vault") {
             getUserStats().then(s => setUserStats(s));
         }
@@ -202,20 +197,11 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     const handleVpnScan = async () => {
         if (vpnScanning) {
             resetScannerLock();
-            setVpnScanning(false);
-            setVpnScanRegion(null);
             showToast({ text: "Scan reset / cancelled", variant: "default" });
             return;
         }
-        setVpnScanning(true);
-        try {
-            await scanRegionsNow({ manual: true });
-        } finally {
-            refresh();
-            const vpn = getVpnScannerState();
-            setVpnScanning(vpn.isScanning);
-            setVpnScanRegion(vpn.currentRegion);
-        }
+        await scanRegionsNow({ manual: true });
+        refresh();
     };
 
     // Filter quests based on search query and category

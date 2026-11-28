@@ -11,6 +11,7 @@ import { vpnClient } from "../api/vpnClient";
 import { getDevBridgeStatus, regenerateDevBridgeToken } from "../core/devBridge";
 import { AppState, clearDebugLogs, debugLogs, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning } from "../core/state";
 import { IdleStore, QuestActions, QuestsStore, RunningGameStore, StreamingStore } from "../core/stores";
+import { useQuestState } from "../core/useQuestState";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vpnScanner";
 import { settings } from "../settings";
 import { Quest } from "../types";
@@ -100,6 +101,9 @@ export function DebugView() {
         }
     };
 
+    useQuestState();
+
+    // Diagnostics read Discord stores (idle, running games) that don't emit plugin state events, so keep polling them here.
     useEffect(() => {
         refreshQuests();
         const id = setInterval(() => {
@@ -286,7 +290,7 @@ export function DebugView() {
             if (logSearch.trim() && !item.msg.toLowerCase().includes(logSearch.toLowerCase())) return false;
             return true;
         });
-    }, [logFilter, logSearch, logsVersion]);
+    }, [logFilter, logSearch, debugLogs.length, debugLogs.at(-1)?.id]);
 
     return (
         <div className="vc-quest-debug-container">

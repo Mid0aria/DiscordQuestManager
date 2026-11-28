@@ -11,6 +11,7 @@ import { createRoot, React, useEffect, useRef, useState } from "@webpack/common"
 import { calculateTotalQueueETA, formatETA, getQuestName, getTaskInfo } from "../api/questApi";
 import { AppState, isRunning } from "../core/state";
 import { QuestsStore } from "../core/stores";
+import { useQuestState } from "../core/useQuestState";
 import { getAutoPauseReason, pauseWorker, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { settings } from "../settings";
 import { Quest } from "../types";
@@ -85,21 +86,15 @@ function GripIcon() {
 }
 
 export function QuestOverlay() {
+    useQuestState();
+    const now = Date.now();
     const [minimized, setMinimized] = useState(false);
-    const [now, setNow] = useState(Date.now());
     const [position, setPosition] = useState<OverlayPosition | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const draggingRef = useRef(false);
     const draggedRef = useRef(false);
     const dragOffsetRef = useRef({ x: 0, y: 0 });
-
-    useEffect(() => {
-        const id = setInterval(() => {
-            setNow(Date.now());
-        }, 1000);
-        return () => clearInterval(id);
-    }, []);
 
     useEffect(() => {
         DataStore.get<OverlayPosition>(POSITION_STORAGE_KEY)

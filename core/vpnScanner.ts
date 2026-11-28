@@ -10,7 +10,7 @@ import { enroll, getQuestName, isQuestCompleted, isQuestEnrolled, isQuestExpired
 import { vpnClient } from "../api/vpnClient";
 import { settings } from "../settings";
 import { Quest } from "../types";
-import { AppState, debugLog, formatRateLimitRemaining, isCurrentlyRateLimited, isRunning, log, sleep } from "./state";
+import { AppState, debugLog, formatRateLimitRemaining, isCurrentlyRateLimited, isRunning, log, notifyStateChange, sleep } from "./state";
 import { QuestActions, QuestsStore } from "./stores";
 import { findBlockingGate, runWorker } from "./worker";
 
@@ -90,6 +90,7 @@ async function processDiscoveredQuests(
             const questToQueue = QuestsStore?.quests?.get(q.id) ?? q;
             if (!AppState.queue.some(queued => queued.id === q.id)) {
                 AppState.queue.push(questToQueue);
+                notifyStateChange();
             }
         } else if (isCurrentlyRateLimited()) {
             log("⚠️ [Quest Scanner] Enrollment paused: Hit Discord rate limit (429).", "warn", true);
@@ -252,6 +253,7 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
 
     isScanning = true;
     lastResults = [];
+    notifyStateChange();
     let totalEnrolled = 0;
     let totalFound = 0;
     let vpnConnectedDuringScan = false;
@@ -308,6 +310,7 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
         }
         isScanning = false;
         currentRegion = null;
+        notifyStateChange();
     }
 }
 
@@ -364,6 +367,7 @@ export function stopVpnScanner(): void {
     }
     isScanning = false;
     currentRegion = null;
+    notifyStateChange();
 }
 
 export const startQuestScanner = startVpnScanner;

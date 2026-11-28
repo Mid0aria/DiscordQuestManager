@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, Tooltip, useEffect, useState } from "@webpack/common";
+import { React, Tooltip } from "@webpack/common";
 
 import { getQuestName } from "../api/questApi";
 import { AppState } from "../core/state";
+import { useQuestState } from "../core/useQuestState";
 import { getAutoPauseReason, getLastFailure } from "../core/worker";
 import { openQuestManagerModal } from "./QuestModal";
 
@@ -61,16 +62,8 @@ function getBadge(): { state: BadgeState | null; tooltip: string; } {
 export function QuestHeaderButton() {
     const handleClick = () => openQuestManagerModal();
 
-    const [badge, setBadge] = useState(getBadge);
-
-    useEffect(() => {
-        const timer = setInterval(() => {
-            const next = getBadge();
-            setBadge(prev => prev.state === next.state && prev.tooltip === next.tooltip ? prev : next);
-        }, 1000);
-        return () => clearInterval(timer);
-    }, []);
-
+    useQuestState();
+    const badge = getBadge();
     const tooltipText = badge.tooltip;
 
     return (

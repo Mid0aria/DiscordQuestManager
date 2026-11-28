@@ -141,7 +141,7 @@ export const settings = definePluginSettings({
     stealthMode: {
         type: OptionType.BOOLEAN,
         description:
-            "Advanced anti-detection engine: simulates window focus, input ticks, and natural human variance during active tasks.",
+            "Keep the spoofed game marked as focused by refreshing its last-focused time on every heartbeat.",
         default: true,
     },
     enableScheduler: {

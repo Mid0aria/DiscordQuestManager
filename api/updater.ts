@@ -6,7 +6,7 @@
 
 import { showNotification } from "@api/Notifications";
 import { relaunch } from "@utils/native";
-import { showToast } from "@webpack/common";
+import { Alerts, showToast } from "@webpack/common";
 
 import { log } from "../core/state";
 import { Native } from "../utils/native";
@@ -56,11 +56,13 @@ export async function applyUpdate() {
         }
 
         log("Update successful! Restart Discord to apply changes.", "success", true);
-        setTimeout(() => {
-            if (confirm("QuestManager updated successfully! Restart Discord now?")) {
-                relaunch();
-            }
-        }, 500);
+        Alerts.show({
+            title: "QuestManager updated",
+            body: "Restart Discord now to apply the update?",
+            confirmText: "Restart now",
+            cancelText: "Later",
+            onConfirm: relaunch
+        });
     }
 }
 

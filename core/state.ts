@@ -37,8 +37,26 @@ export const AppState: AppStateType = {
     skipRequested: false
 };
 
+const stateListeners = new Set<() => void>();
+
+/** Subscribes to plugin state changes (queue, worker, rate limit, scanner, logs). Returns an unsubscribe function. */
+export function subscribeState(listener: () => void): () => void {
+    stateListeners.add(listener);
+    return () => { stateListeners.delete(listener); };
+}
+
+/** Notifies UI subscribers that plugin state changed. Call after mutating AppState or other shared state. */
+export function notifyStateChange() {
+    for (const listener of stateListeners) {
+        try { listener(); } catch (e) { console.error("[QuestManager] State listener failed:", e); }
+    }
+}
+
 export let isRunning = false;
-export const setRunning = (v: boolean) => { isRunning = v; };
+export const setRunning = (v: boolean) => {
+    isRunning = v;
+    notifyStateChange();
+};
 
 export const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -49,6 +67,7 @@ let rateLimitUntil = 0;
 DataStore.get<number>(RATE_LIMIT_STORAGE_KEY).then(val => {
     if (typeof val === "number" && val > Date.now()) {
         rateLimitUntil = val;
+        notifyStateChange();
         const sec = Math.ceil((val - Date.now()) / 1000);
         debugLog(`[QuestManager] Restored active Discord rate limit (~${Math.ceil(sec / 60)} min remaining).`);
     }
@@ -58,6 +77,7 @@ export function markRateLimited(retryAfterSec: number = 60) {
     const durationMs = Math.max(5, Math.ceil(retryAfterSec)) * 1000;
     rateLimitUntil = Math.max(rateLimitUntil, Date.now() + durationMs);
     DataStore.set(RATE_LIMIT_STORAGE_KEY, rateLimitUntil).catch(() => {});
+    notifyStateChange();
 }
 export function isCurrentlyRateLimited(): boolean {
     return Date.now() < rateLimitUntil;
@@ -72,6 +92,7 @@ export function formatRateLimitRemaining(): string {
 export function clearRateLimit(): void {
     rateLimitUntil = 0;
     DataStore.del(RATE_LIMIT_STORAGE_KEY).catch(() => {});
+    notifyStateChange();
 }
 
 export interface DebugLogEntry {
@@ -86,29 +107,34 @@ export const debugLogs: DebugLogEntry[] = [];
 
 export function clearDebugLogs() {
     debugLogs.length = 0;
+    notifyStateChange();
+}
+
+function pushLog(entry: DebugLogEntry) {
+    debugLogs.push(entry);
+    if (debugLogs.length > 300) debugLogs.shift();
+    notifyStateChange();
 }
 
 export function debugLog(msg: string, ...args: any[]) {
     if (!settings?.store?.debugMode) return;
     const formattedArgs = args.length > 0 ? " " + args.map(a => typeof a === "object" ? JSON.stringify(a) : String(a)).join(" ") : "";
     console.log(`%c[QuestManager:Debug]%c ${msg}${formattedArgs}`, "color: #f38ba8; font-weight: bold;", "");
-    debugLogs.push({
+    pushLog({
         id: nextLogId++,
         time: new Date().toLocaleTimeString(),
         msg: `[DEBUG] ${msg}${formattedArgs}`,
         type: "info"
     });
-    if (debugLogs.length > 300) debugLogs.shift();
 }
 
 export function log(msg: string, type: "info" | "success" | "warn" | "error" = "info", showNotification = false) {
-    debugLogs.push({
+    pushLog({
         id: nextLogId++,
         time: new Date().toLocaleTimeString(),
         msg,
         type
     });
-    if (debugLogs.length > 300) debugLogs.shift();
 
     const level = settings?.store?.logLevel ?? "all";
 

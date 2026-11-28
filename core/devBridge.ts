@@ -153,8 +153,12 @@ async function route({ method, path, query, body }: DevBridgeRequest): Promise<D
             }
             case "settings":
                 return ok(redactedSettings());
-            case "history":
-                return ok(await getUserStats());
+            case "history": {
+                const stats = await getUserStats();
+                // Reward codes are redeemable secrets; the bridge only needs to show that one exists.
+                const history = stats.history.map(h => h.code ? { ...h, code: `${h.code.slice(0, 4)}…` } : h);
+                return ok({ ...stats, history });
+            }
         }
     }
 

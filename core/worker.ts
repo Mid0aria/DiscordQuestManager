@@ -11,7 +11,7 @@ import { playActivity, playDesktop, streamDesktop, watchVideo } from "../api/tas
 import { settings } from "../settings";
 import { Quest } from "../types";
 import { playQuestCompleteSound } from "../utils/sound";
-import { AppState, formatRateLimitRemaining, isCurrentlyRateLimited, isRunning, log, setRunning } from "./state";
+import { AppState, formatRateLimitRemaining, isCurrentlyRateLimited, isRunning, log, notifyStateChange, setRunning } from "./state";
 import { IdleStore, QuestsStore, RunningGameStore, StatusStore, StreamingStore } from "./stores";
 
 const GATE_CHECK_INTERVAL_MS = 5000;
@@ -85,6 +85,7 @@ let lastFailure: { questName: string; message: string; } | null = null;
 export const getLastFailure = () => lastFailure;
 export function clearLastFailure() {
     lastFailure = null;
+    notifyStateChange();
 }
 
 function checkGates() {
@@ -148,7 +149,7 @@ export async function runWorker(): Promise<void> {
         return;
     }
     AppState.activeWorker = true;
-    setRunning(true);
+    setRunning(true); // also notifies subscribers
     autoPauseReason = null;
     AppState.pauseManager.resume();
     gateMonitor = setInterval(checkGates, GATE_CHECK_INTERVAL_MS);
@@ -166,6 +167,7 @@ export async function runWorker(): Promise<void> {
             const quest = (QuestsStore?.quests?.get(rawQuest.id) as Quest) ?? rawQuest;
             AppState.currentQuest = quest;
             AppState.skipRequested = false;
+            notifyStateChange();
 
             try {
                 if (!await processQuest(quest)) continue;
@@ -207,6 +209,7 @@ export async function runWorker(): Promise<void> {
             } finally {
                 AppState.currentQuest = null;
                 AppState.skipRequested = false;
+                notifyStateChange();
             }
         }
     } finally {
@@ -214,6 +217,7 @@ export async function runWorker(): Promise<void> {
         gateMonitor = null;
         autoPauseReason = null;
         AppState.activeWorker = false;
+        notifyStateChange();
     }
 
     if (isRunning && processedCount > 0) log("All queued quests have been processed successfully! 🎉", "success", true);
@@ -224,6 +228,7 @@ function pauseWithMessage(message: string) {
     AppState.pauseManager.pause();
     AppState.spoofers.restoreGame?.();
     AppState.spoofers.restoreStream?.();
+    notifyStateChange();
     log(message, "warn", true);
 }
 
@@ -235,6 +240,7 @@ function resumeWithMessage(message: string) {
     AppState.spoofers.setupStream?.();
 
     AppState.pauseManager.resume();
+    notifyStateChange();
     log(message, "success", true);
 }
 
@@ -258,6 +264,7 @@ export async function enrollQuest(quest: Quest): Promise<boolean> {
     if (ok && !AppState.queue.some(xq => xq.id === quest.id)) {
         AppState.queue.push(quest);
         AppState.queue = sortQuests(AppState.queue);
+        notifyStateChange();
     }
     return ok;
 }
@@ -287,6 +294,7 @@ export async function enrollAll(): Promise<void> {
 
 export function removeFromQueue(questId: string): void {
     AppState.queue = AppState.queue.filter(q => q.id !== questId);
+    notifyStateChange();
 }
 
 export function moveQueueItem(questId: string, direction: "up" | "down"): void {
@@ -299,6 +307,7 @@ export function moveQueueItem(questId: string, direction: "up" | "down"): void {
     const newQueue = [...AppState.queue];
     [newQueue[idx], newQueue[swapIdx]] = [newQueue[swapIdx], newQueue[idx]];
     AppState.queue = newQueue;
+    notifyStateChange();
 }
 
 export function initQueue(autoRun: boolean = false): void {
@@ -308,6 +317,7 @@ export function initQueue(autoRun: boolean = false): void {
     }
     const queue = buildQueue();
     AppState.queue = queue;
+    notifyStateChange();
 
     if (queue.length === 0) {
         log("No quests in queue.", "warn", true);

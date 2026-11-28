@@ -494,9 +494,9 @@ export function SettingsView() {
                     {/* Advanced Stealth Engine */}
                     <div className="vc-quest-settings-row">
                         <div className="vc-quest-settings-info">
-                            <span className="vc-quest-settings-label">Advanced Stealth Engine</span>
+                            <span className="vc-quest-settings-label">Keep Spoofed Game Focused</span>
                             <span className="vc-quest-settings-hint">
-                                Simulates realistic human window focus ticks, micro-jitter, and input telemetry to avoid Discord bot detection.
+                                Refreshes the spoofed game's last-focused time on every heartbeat.
                             </span>
                         </div>
                         <label className="vc-quest-settings-toggle">
