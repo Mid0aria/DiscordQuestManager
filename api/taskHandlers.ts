@@ -211,11 +211,13 @@ export async function playDesktop(quest: Quest, taskInfo: QuestTaskInfo): Promis
 
             RunningGameStore.getRunningGames = () => [fakeGame];
             RunningGameStore.getGameForPID = () => fakeGame;
+            AppState.spoofers.getRealRunningGames = () => originalGetGames.call(RunningGameStore);
             FluxDispatcher.dispatch({ type: "RUNNING_GAMES_CHANGE", removed: realGames, added: [fakeGame], games: [fakeGame] });
 
             AppState.spoofers.restoreGame = () => {
                 RunningGameStore.getRunningGames = originalGetGames;
                 RunningGameStore.getGameForPID = originalGetGameForPID;
+                AppState.spoofers.getRealRunningGames = null;
                 FluxDispatcher.dispatch({ type: "RUNNING_GAMES_CHANGE", removed: [fakeGame], added: [], games: [] });
                 AppState.spoofers.restoreGame = null;
             };

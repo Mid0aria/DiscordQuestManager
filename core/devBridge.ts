@@ -203,6 +203,8 @@ async function route({ method, path, query, body }: DevBridgeRequest): Promise<D
 }
 
 export async function handleDevBridgeRequest(req: DevBridgeRequest): Promise<DevBridgeResponse> {
+    // The native server can outlive a disabled plugin across renderer reloads, so refuse unless the plugin is running.
+    if (!isRunning) return { status: 403, body: { error: "QuestManager is not running." } };
     if (!settings.store.debugMode) return { status: 403, body: { error: "Debug Mode is disabled." } };
     try {
         const res = await route(req);

@@ -8,7 +8,7 @@ import { ModalContent, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { React, ThemeStore, useEffect, useMemo, useState } from "@webpack/common";
 
 import { getUserStats, UserStats } from "../core/db";
-import { AppState, getUnreadNotificationCount } from "../core/state";
+import { AppState, getHistoryVersion, getUnreadNotificationCount } from "../core/state";
 import { useQuestState } from "../core/useQuestState";
 import { clearLastFailure, initQueue } from "../core/worker";
 import { settings } from "../settings";
@@ -59,10 +59,11 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     }, [activeTab]);
 
     // Plugin state re-renders through useQuestState; only the IndexedDB-backed stats need reloading.
-    // Reload whenever stats were loaded once, so the Reward Vault badge stays current after claims.
-    const onHistoryChanged = () => {
+    // Any history write (manual or auto claim, import, mark used) bumps the version; reload if stats were loaded.
+    const historyVersion = getHistoryVersion();
+    useEffect(() => {
         if (userStats) reloadStats();
-    };
+    }, [historyVersion]);
 
     const analytics = useMemo(() => computeAnalytics(userStats), [userStats]);
     const unreadCount = getUnreadNotificationCount();
@@ -120,7 +121,6 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                 setSearchQuery={setSearchQuery}
                                 filter={questFilter}
                                 setFilter={setQuestFilter}
-                                onHistoryChanged={onHistoryChanged}
                             />
                         )}
                         {activeTab === "activity" && <ActivityTab />}

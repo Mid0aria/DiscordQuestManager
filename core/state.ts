@@ -32,7 +32,7 @@ export const AppState: AppStateType = {
             if (this.promise) await this.promise;
         }
     },
-    spoofers: { setupGame: null, restoreGame: null, setupStream: null, restoreStream: null, cancelActiveTask: null },
+    spoofers: { setupGame: null, restoreGame: null, getRealRunningGames: null, setupStream: null, restoreStream: null, cancelActiveTask: null },
     nextHeartbeatTime: null,
     skipRequested: false
 };
@@ -50,6 +50,14 @@ export function notifyStateChange() {
     for (const listener of stateListeners) {
         try { listener(); } catch (e) { console.error("[QuestManager] State listener failed:", e); }
     }
+}
+
+// Bumped after every reward history write so views holding a copy of the stats know to reload them.
+let historyVersion = 0;
+export const getHistoryVersion = () => historyVersion;
+export function bumpHistoryVersion() {
+    historyVersion++;
+    notifyStateChange();
 }
 
 export let isRunning = false;

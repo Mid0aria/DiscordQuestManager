@@ -60,11 +60,9 @@ interface QuestsTabProps {
     setSearchQuery: (value: string) => void;
     filter: QuestFilter;
     setFilter: (value: QuestFilter) => void;
-    /** Called after actions that change reward history (claims, scans). */
-    onHistoryChanged: () => void;
 }
 
-export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter, onHistoryChanged }: QuestsTabProps) {
+export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter }: QuestsTabProps) {
     const { currentQuest, pauseManager, queue, activeWorker } = AppState;
     const { isScanning: vpnScanning, currentRegion: vpnScanRegion } = getVpnScannerState();
     const rateLimited = isCurrentlyRateLimited();
@@ -85,7 +83,6 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter, onHi
             return;
         }
         await scanRegionsNow({ manual: true });
-        onHistoryChanged();
     };
 
     const renderEnrollButton = (primary: boolean) => (
@@ -255,7 +252,7 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter, onHi
                                         label: "Claim reward",
                                         busyLabel: "Claiming…",
                                         primary: true,
-                                        onClick: () => claimQuestReward(q).then(onHistoryChanged)
+                                        onClick: () => claimQuestReward(q)
                                     }}
                                 />
                             ))

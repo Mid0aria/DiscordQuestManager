@@ -130,6 +130,8 @@ export interface PauseManager {
 export interface AppSpoofers {
     setupGame: (() => void) | null;
     restoreGame: (() => void) | null;
+    /** Discord's own getRunningGames while the store is spoofed, so real games stay detectable. */
+    getRealRunningGames: (() => any[]) | null;
     setupStream: (() => void) | null;
     restoreStream: (() => void) | null;
     cancelActiveTask: (() => void) | null;

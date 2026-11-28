@@ -16,14 +16,20 @@ import { IdleStore, QuestsStore, RunningGameStore, StatusStore, StreamingStore }
 
 const GATE_CHECK_INTERVAL_MS = 5000;
 
+const isStreamQuest = (quest: Quest | null | undefined) => !!quest && getTaskInfo(quest).name === "STREAM_ON_DESKTOP";
+
 function hasGameOrStreamConflict(): boolean {
     if (!settings.store.pauseOnGameConflict) return false;
 
-    const realGames = RunningGameStore?.getRunningGames?.() || [];
+    // While a game quest is spoofing, the store only reports the fake game; ask Discord's original getter instead.
+    const getRunningGames = AppState.spoofers.getRealRunningGames ?? RunningGameStore?.getRunningGames?.bind(RunningGameStore);
+    const realGames = getRunningGames?.() || [];
     const hasRealGame = realGames.some((g: any) => g.pid !== 1337 && g.id !== AppState.currentQuest?.config?.application?.id);
     if (hasRealGame) return true;
 
-    return StreamingStore?.getCurrentUserActiveStream?.() != null;
+    // Stream quests need the user's own stream, so it only conflicts when no stream quest is running or up next.
+    const streamQuestActive = isStreamQuest(AppState.currentQuest) || (!AppState.currentQuest && isStreamQuest(AppState.queue[0]));
+    return !streamQuestActive && StreamingStore?.getCurrentUserActiveStream?.() != null;
 }
 
 function isUserActiveWhenIdleOnly(): boolean {

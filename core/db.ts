@@ -7,6 +7,7 @@
 import { UserStore } from "@webpack/common";
 
 import { ImportResult, mergeImportedHistory } from "../utils/historyImport";
+import { bumpHistoryVersion } from "./state";
 
 export interface QuestHistoryEntry {
     id: string;
@@ -90,7 +91,10 @@ async function updateUserStats(mutate: (stats: UserStats) => boolean | void): Pr
             const stats: UserStats = req.result ?? emptyStats(userId);
             if (mutate(stats) !== false) store.put(stats);
         };
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+            bumpHistoryVersion();
+            resolve();
+        };
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
     });
@@ -153,7 +157,10 @@ export async function clearUserHistory(): Promise<void> {
     const db = await getDB();
     return new Promise<void>((resolve, reject) => {
         const req = db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).delete(userId);
-        req.onsuccess = () => resolve();
+        req.onsuccess = () => {
+            bumpHistoryVersion();
+            resolve();
+        };
         req.onerror = () => reject(req.error);
     });
 }

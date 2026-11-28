@@ -78,6 +78,8 @@ function NumberInput({ settingKey, value }: { settingKey: SettingKey; value: num
 
     const commit = () => {
         const parsed = Number(draft);
+        // Writing an unchanged value would still fire onChange (e.g. restarting the dev bridge).
+        if (parsed === value) return;
         if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) setSetting(settingKey, parsed);
         else setDraft(String(value));
     };
