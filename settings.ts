@@ -26,7 +26,7 @@ export const settings = definePluginSettings({
     },
     videoSpeed: {
         type: OptionType.SLIDER,
-        description: "Progress speed multiplier for video quests.",
+        description: "Progress speed multiplier for video quests. Discord caps progress at the time since enrollment, so fresh enrollments run close to 1x.",
         default: 7,
         markers: [1, 2, 5, 7, 10, 15],
         stickToMarkers: false,
@@ -51,11 +51,6 @@ export const settings = definePluginSettings({
     autoClaimRewards: {
         type: OptionType.BOOLEAN,
         description: "Automatically claim rewards when a quest is completed.",
-        default: false,
-    },
-    hideCompletedQuests: {
-        type: OptionType.BOOLEAN,
-        description: "Hide completed quests from the Quest Manager modal.",
         default: false,
     },
     playCompletionSound: {
@@ -172,7 +167,7 @@ export const settings = definePluginSettings({
     },
     logLevel: {
         type: OptionType.SELECT,
-        description: "Control which notifications and logs are shown.",
+        description: "Control which toast notifications are shown. Logs are always kept in the Debug tab.",
         default: "all",
         options: [
             { label: "All Messages", value: "all" },

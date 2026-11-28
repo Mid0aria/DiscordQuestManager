@@ -80,7 +80,6 @@ Everything is configurable in the plugin settings or the dashboard's Settings ta
 | Setting | Default | |
 |---|---|---|
 | `showOverlay` | on | `overlayStyle`, `overlayOpacity`, `overlayAutoHide` |
-| `hideCompletedQuests` | off | |
 | `autoCheckUpdates` | on | Check for plugin updates on startup |
 | `debugMode` | off | Debug tab and developer bridge |
 
