@@ -6,6 +6,8 @@
 
 import { UserStore } from "@webpack/common";
 
+import { ImportResult, mergeImportedHistory } from "../utils/historyImport";
+
 export interface QuestHistoryEntry {
     id: string;
     name: string;
@@ -134,6 +136,16 @@ export function markRewardCodeUsed(questId: string, used: boolean): Promise<void
         if (!item) return false;
         item.codeUsed = used;
     });
+}
+
+/** Merges entries from an exported history file into the current user's history. */
+export async function importHistoryEntries(entries: unknown[]): Promise<ImportResult> {
+    let result: ImportResult = { added: 0, updated: 0, skipped: 0 };
+    await updateUserStats(stats => {
+        result = mergeImportedHistory(stats, entries);
+        return result.added + result.updated > 0;
+    });
+    return result;
 }
 
 export async function clearUserHistory(): Promise<void> {

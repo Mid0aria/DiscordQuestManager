@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React } from "@webpack/common";
+import { Alerts, React, showToast } from "@webpack/common";
 
 import { formatETA } from "../../api/questApi";
-import { clearUserHistory, QuestHistoryEntry, UserStats } from "../../core/db";
+import { clearUserHistory, importHistoryEntries, QuestHistoryEntry, UserStats } from "../../core/db";
 import { ORB_ICON_URL } from "../../types";
+import { parseExportedStats } from "../../utils/historyImport";
 import { ButtonCompat } from "../ButtonCompat";
 import { Icon } from "../icons";
 
@@ -111,6 +112,48 @@ export function StatsTab({ userStats, analytics, reloadStats }: StatsTabProps) {
         URL.revokeObjectURL(url);
     };
 
+    const runImport = async (entries: unknown[]) => {
+        const { added, updated, skipped } = await importHistoryEntries(entries);
+        await reloadStats();
+        showToast({
+            text: `Imported ${added} new, updated ${updated}${skipped ? `, skipped ${skipped} invalid` : ""} entries.`,
+            variant: added + updated > 0 ? "success" : "default"
+        });
+    };
+
+    const importHistory = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "application/json,.json";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+
+            let parsed: ReturnType<typeof parseExportedStats> = null;
+            try {
+                parsed = parseExportedStats(JSON.parse(await file.text()));
+            } catch { }
+            if (!parsed) {
+                showToast({ text: "This file is not a QuestManager history export.", variant: "critical" });
+                return;
+            }
+
+            const { userId, entries } = parsed;
+            if (userId && userId !== userStats.userId) {
+                Alerts.show({
+                    title: "Different account",
+                    body: "This history file belongs to another Discord account. Import it into the current account anyway?",
+                    confirmText: "Import",
+                    cancelText: "Cancel",
+                    onConfirm: () => runImport(entries)
+                });
+                return;
+            }
+            await runImport(entries);
+        };
+        input.click();
+    };
+
     const clearHistory = async () => {
         if (!confirm("Are you sure you want to clear quest history? This action cannot be undone.")) return;
         await clearUserHistory();
@@ -193,6 +236,9 @@ export function StatsTab({ userStats, analytics, reloadStats }: StatsTabProps) {
                         Quest History <span className="vc-quest-count">{userStats.history.length}</span>
                     </h3>
                     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                        <ButtonCompat color={ButtonCompat.Colors.PRIMARY} look={ButtonCompat.Looks.LINK} onClick={importHistory}>
+                            Import JSON
+                        </ButtonCompat>
                         <ButtonCompat color={ButtonCompat.Colors.PRIMARY} look={ButtonCompat.Looks.LINK} onClick={exportHistory} disabled={userStats.history.length === 0}>
                             Export JSON
                         </ButtonCompat>
