@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ButtonCompat } from "@components/Button";
 import { ModalContent, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { React, showToast, ThemeStore, useEffect, useMemo, useState } from "@webpack/common";
 
@@ -13,11 +12,12 @@ import { applyUpdate, checkForUpdates, isOutdated } from "../api/updater";
 import { clearUserHistory, getUserStats, markRewardCodeUsed, UserStats } from "../core/db";
 import { AppState, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning } from "../core/state";
 import { QuestsStore } from "../core/stores";
-import { enrollAll, enrollQuest, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vpnScanner";
+import { enrollAll, enrollQuest, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { settings } from "../settings";
 import { ORB_ICON_URL, Quest } from "../types";
 import { getRedeemInfo } from "../utils/redeem";
+import { ButtonCompat } from "./ButtonCompat";
 import { DebugView } from "./DebugView";
 import { ProgressBar } from "./ProgressBar";
 import { QuestListItem } from "./QuestListItem";
@@ -96,7 +96,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
             resetScannerLock();
             setVpnScanning(false);
             setVpnScanRegion(null);
-            showToast({ text: "Scan reset / cancelled", variant: "info" });
+            showToast({ text: "Scan reset / cancelled", variant: "default" });
             return;
         }
         setVpnScanning(true);
@@ -203,7 +203,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     // Analytics calculations
     const analytics = useMemo(() => {
         if (!userStats || !userStats.history) return null;
-        const history = userStats.history;
+        const { history } = userStats;
 
         // Last 7 days distribution
         const daysMap: Record<string, { label: string; orbs: number; quests: number; }> = {};

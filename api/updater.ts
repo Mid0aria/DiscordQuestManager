@@ -9,15 +9,10 @@ import { relaunch } from "@utils/native";
 import { showToast } from "@webpack/common";
 
 import { log } from "../core/state";
+import { Native } from "../utils/native";
 
 export let newCommits: any[] = [];
 export let isOutdated = false;
-
-function getNativeBridge() {
-    const { VencordNative } = (window as any);
-    if (!VencordNative || !VencordNative.pluginHelpers) return null;
-    return Object.values(VencordNative.pluginHelpers).find((x: any) => x.isQuestManagerNativeBridge);
-}
 
 async function unwrap(promise: Promise<any>) {
     const res = await promise;
@@ -27,7 +22,6 @@ async function unwrap(promise: Promise<any>) {
 }
 
 export async function checkForUpdates() {
-    const Native = getNativeBridge() as any;
     if (!Native) return false;
 
     const changes = await unwrap(Native.questManagerGetNewCommits());
@@ -42,7 +36,6 @@ export async function checkForUpdates() {
 }
 
 export async function applyUpdate() {
-    const Native = getNativeBridge() as any;
     if (!Native) return;
 
     showToast({ text: "Downloading QuestManager update..." });

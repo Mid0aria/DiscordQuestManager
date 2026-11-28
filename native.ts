@@ -5,12 +5,15 @@
  */
 
 import { execFile as cpExecFile, ExecFileOptions } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { timingSafeEqual } from "node:crypto";
+import { access, readdir } from "node:fs/promises";
 import * as http from "node:http";
 import * as https from "node:https";
 import { join } from "node:path";
 import { URL } from "node:url";
 import { promisify } from "node:util";
+
+import type { IpcMainInvokeEvent } from "electron";
 
 const execFile = promisify(cpExecFile);
 
@@ -21,14 +24,14 @@ const VENCORD_USER_PLUGIN_DIR = join(__dirname, "..", "src", "userplugins");
 
 // Files that only exist together in this plugin's own folder, used to confirm we
 // resolved the right directory (in case the folder was renamed from "QuestManager").
-const MARKER_FILES = ["questApi.ts", "QuestModal.tsx"];
+const MARKER_FILES = [join("api", "questApi.ts"), join("components", "QuestModal.tsx")];
 
 let cachedCwd: string | null = null;
 
 const dirLooksLikeQuestManager = async (dir: string) => {
     try {
-        const files = await readdir(dir);
-        return MARKER_FILES.every(f => files.includes(f));
+        await Promise.all(MARKER_FILES.map(f => access(join(dir, f))));
+        return true;
     } catch {
         return false;
     }
@@ -43,7 +46,7 @@ const getCwd = async () => {
         return cachedCwd;
     }
 
-    const dirs = await readdir(VENCORD_USER_PLUGIN_DIR, { withFileTypes: true });
+    const dirs = await readdir(VENCORD_USER_PLUGIN_DIR, { withFileTypes: true }).catch(() => []);
     for (const dir of dirs) {
         if (!dir.isDirectory()) continue;
         const pluginDir = join(VENCORD_USER_PLUGIN_DIR, dir.name);
@@ -146,8 +149,8 @@ export async function questManagerGetNewCommits(): Promise<GitResult> {
     }
 }
 
-export function isQuestManagerNativeBridge() { return true; }
- 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
 export interface McpRequestOptions {
     url: string;
     method?: string;
@@ -171,6 +174,11 @@ export async function questManagerMcpRequest(
     return new Promise(resolve => {
         try {
             const parsedUrl = new URL(options.url);
+            // Any renderer code can call this IPC method, so never let it reach beyond the local machine.
+            if (!LOOPBACK_HOSTS.has(parsedUrl.hostname)) {
+                resolve({ ok: false, error: "Only loopback (127.0.0.1 / localhost) MCP endpoints are allowed." });
+                return;
+            }
             const isHttps = parsedUrl.protocol === "https:";
             const transport = isHttps ? https : http;
 
@@ -227,6 +235,89 @@ export async function questManagerMcpRequest(
                 error: e?.message || String(e)
             });
         }
+    });
+}
+
+const DEV_BRIDGE_MAX_BODY_BYTES = 1024 * 1024;
+let devBridgeServer: http.Server | null = null;
+
+function tokensMatch(header: string | undefined, token: string) {
+    const actual = Buffer.from(header ?? "");
+    const expected = Buffer.from(`Bearer ${token}`);
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+    return new Promise((resolve, reject) => {
+        let size = 0;
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => {
+            size += chunk.length;
+            if (size > DEV_BRIDGE_MAX_BODY_BYTES) {
+                reject(new Error("Body too large"));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+        req.on("error", reject);
+    });
+}
+
+export async function questManagerStopDevBridge(): Promise<void> {
+    const server = devBridgeServer;
+    devBridgeServer = null;
+    if (server) await new Promise<void>(resolve => server.close(() => resolve()));
+}
+
+/**
+ * Local HTTP bridge for inspecting and driving the plugin during development.
+ * Requests are forwarded to the renderer that started the bridge.
+ */
+export async function questManagerStartDevBridge(event: IpcMainInvokeEvent, port: number, token: string): Promise<{ ok: boolean; error?: string; }> {
+    await questManagerStopDevBridge();
+    if (!token || token.length < 16) return { ok: false, error: "Token is missing or too short." };
+
+    const { sender } = event;
+    const server = http.createServer(async (req, res) => {
+        const send = (status: number, body: unknown) => {
+            res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify(body, null, 2));
+        };
+
+        // Browsers attach Origin to cross-site requests; the bridge is meant for curl and scripts only.
+        if (req.headers.origin) return send(403, { error: "Browser requests are not allowed." });
+        // Rejects DNS-rebinding attempts that resolve an attacker-controlled name to 127.0.0.1.
+        const host = req.headers.host ?? "";
+        if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return send(403, { error: "Invalid Host header." });
+        if (!tokensMatch(req.headers.authorization, token)) return send(401, { error: "Missing or invalid bearer token." });
+        if (sender.isDestroyed()) return send(503, { error: "Discord window is gone." });
+
+        try {
+            const rawBody = await readBody(req);
+            const url = new URL(req.url ?? "/", `http://${host}`);
+            const request = {
+                method: req.method ?? "GET",
+                path: url.pathname,
+                query: Object.fromEntries(url.searchParams),
+                body: rawBody ? JSON.parse(rawBody) : null
+            };
+            const result = await sender.executeJavaScript(
+                `Vencord.Plugins.plugins.QuestManager.handleDevBridgeRequest(${JSON.stringify(request)})`
+            );
+            send(result?.status ?? 200, result?.body ?? null);
+        } catch (e: any) {
+            send(500, { error: e?.message || String(e) });
+        }
+    });
+
+    return new Promise(resolve => {
+        server.once("error", (err: any) => resolve({ ok: false, error: err?.message || String(err) }));
+        server.listen(port, "127.0.0.1", () => {
+            devBridgeServer = server;
+            resolve({ ok: true });
+        });
     });
 }
 

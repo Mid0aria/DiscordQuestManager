@@ -9,6 +9,8 @@ import { OptionType } from "@utils/types";
 import { React } from "@webpack/common";
 
 import { RegionPickerSettingsButton } from "./components/RegionPickerModal";
+import { syncDevBridge } from "./core/devBridge";
+import { restartQuestScanner } from "./core/vpnScanner";
 
 export const settings = definePluginSettings({
     autoStart: {
@@ -122,6 +124,14 @@ export const settings = definePluginSettings({
         markers: [0, 5, 10, 15, 30],
         stickToMarkers: true,
     },
+    stallTimeoutMin: {
+        type: OptionType.SLIDER,
+        description:
+            "Fail a quest when its progress hasn't moved for this many minutes (paused time doesn't count).",
+        default: 5,
+        markers: [2, 5, 10, 15, 30],
+        stickToMarkers: false,
+    },
     randomizeProgress: {
         type: OptionType.BOOLEAN,
         description:
@@ -221,6 +231,20 @@ export const settings = definePluginSettings({
         description:
             "Enable developer Debug Mode (adds a Debug tab in Quest Manager for inspecting raw API payloads, store states, and live logs).",
         default: false,
+        onChange: () => syncDevBridge(),
+    },
+    devBridgePort: {
+        type: OptionType.NUMBER,
+        description:
+            "Port of the local developer HTTP bridge (127.0.0.1 only, active while Debug Mode is on).",
+        default: 47821,
+        onChange: () => syncDevBridge(),
+    },
+    devBridgeToken: {
+        type: OptionType.STRING,
+        description: "Bearer token required by the developer HTTP bridge.",
+        default: "",
+        hidden: true,
     },
 
     // --- Core Automated Quest Scanner & Auto-Completion (VPN-independent) ---
@@ -229,6 +253,7 @@ export const settings = definePluginSettings({
         description:
             "Periodically check for newly released Discord quests in the background, auto-enroll, and auto-complete them.",
         default: true,
+        onChange: () => restartQuestScanner(true),
     },
     scanIntervalHours: {
         type: OptionType.SLIDER,
@@ -237,6 +262,7 @@ export const settings = definePluginSettings({
         default: 4,
         markers: [1, 2, 4, 6, 12, 24],
         stickToMarkers: true,
+        onChange: () => restartQuestScanner(false),
     },
     initialScanDelaySec: {
         type: OptionType.SLIDER,

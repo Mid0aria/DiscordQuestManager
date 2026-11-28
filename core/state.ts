@@ -65,6 +65,10 @@ export function isCurrentlyRateLimited(): boolean {
 export function getRemainingRateLimitSec(): number {
     return Math.max(0, Math.ceil((rateLimitUntil - Date.now()) / 1000));
 }
+export function formatRateLimitRemaining(): string {
+    const sec = getRemainingRateLimitSec();
+    return sec > 60 ? `~${Math.ceil(sec / 60)} min (${sec}s)` : `${sec}s`;
+}
 export function clearRateLimit(): void {
     rateLimitUntil = 0;
     DataStore.del(RATE_LIMIT_STORAGE_KEY).catch(() => {});

@@ -8,7 +8,7 @@ import { RestAPI } from "@webpack/common";
 
 import { addQuestToHistory } from "../core/db";
 import { withRetry } from "../core/http";
-import { debugLog, getRemainingRateLimitSec, isCurrentlyRateLimited, log, markRateLimited, sleep } from "../core/state";
+import { AppState, debugLog, formatRateLimitRemaining, isCurrentlyRateLimited, log, markRateLimited, sleep } from "../core/state";
 import { QuestActions, QuestsStore } from "../core/stores";
 import { settings } from "../settings";
 import { NormalizedQuest, Quest, QuestTaskInfo, SUPPORTED_TASKS, SupportedTask } from "../types";
@@ -36,7 +36,7 @@ export function getQuestExpiresAt(quest: Quest): string {
 }
 
 export function getQuestStartsAt(quest: Quest): string {
-    return quest.config?.startsAt ||
+    return (quest.config as any)?.startsAt ||
         (quest.config as any)?.starts_at ||
         (quest as any)?.startsAt ||
         (quest as any)?.starts_at ||
@@ -131,20 +131,31 @@ export function isQuestValidForEnrollment(quest: Quest): boolean {
     if (isQuestExpired(quest)) return false;
     if (!isQuestStarted(quest)) return false;
 
-    const info = getTaskInfo(quest);
-    if (!info.name) return false;
+    return isTaskTypeEnabled(getTaskInfo(quest).name);
+}
 
+function isTaskTypeEnabled(taskName: SupportedTask | undefined): boolean {
+    if (!taskName) return false;
     const { store } = settings;
-    if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-    if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
+    if (taskName.includes("VIDEO")) return store.enableVideoQuests;
+    return store.enableActivityQuests;
+}
 
-    return true;
+// Discord rejects video progress that runs ahead of the time elapsed since enrollment by more than this.
+export const VIDEO_PROGRESS_LEEWAY_SEC = 10;
+
+export function getMaxAllowedVideoProgress(quest: Quest): number {
+    const enrolledAt = new Date(getQuestEnrolledAt(quest) ?? Date.now()).getTime();
+    const elapsedSec = Math.floor((Date.now() - (isNaN(enrolledAt) ? Date.now() : enrolledAt)) / 1000);
+    return Math.max(0, elapsedSec) + VIDEO_PROGRESS_LEEWAY_SEC;
 }
 
 export function getTaskInfo(quest: Quest): QuestTaskInfo {
     const rawConfig = quest.config as any;
     const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
-    const rawStatus = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
+    // The store replaces quest objects on every update, so references held elsewhere go stale.
+    const storeQuest = QuestsStore?.quests?.get(quest.id);
+    const rawStatus = storeQuest?.userStatus ?? quest.userStatus ?? quest.user_status;
     const taskName = SUPPORTED_TASKS.find(t => config?.tasks?.[t] != null);
     return {
         name: taskName,
@@ -214,58 +225,38 @@ export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
 }
 
 export function sortQuests(quests: Quest[]): Quest[] {
-    const { store } = settings;
+    const isVideo = (q: Quest) => getTaskInfo(q).name?.includes("VIDEO") ? 1 : 0;
+    const expiryTime = (q: Quest) => {
+        const time = new Date(getQuestExpiresAt(q)).getTime();
+        return isNaN(time) ? Infinity : time;
+    };
+
     return quests.sort((a, b) => {
-        if (store.questSortOrder === "video_first") {
-            const isVidA = getTaskInfo(a).name?.includes("VIDEO") ? 1 : 0;
-            const isVidB = getTaskInfo(b).name?.includes("VIDEO") ? 1 : 0;
-            return isVidB - isVidA;
-        } else if (store.questSortOrder === "activity_first") {
-            const isActA = getTaskInfo(a).name?.includes("ACTIVITY") ? 1 : 0;
-            const isActB = getTaskInfo(b).name?.includes("ACTIVITY") ? 1 : 0;
-            return isActB - isActA;
-        } else {
-            return new Date(getQuestExpiresAt(a)).getTime() - new Date(getQuestExpiresAt(b)).getTime();
+        switch (settings.store.questSortOrder) {
+            case "video_first":
+                return isVideo(b) - isVideo(a);
+            case "activity_first":
+                return isVideo(a) - isVideo(b);
+            default: {
+                const diff = expiryTime(a) - expiryTime(b);
+                return isNaN(diff) ? 0 : diff;
+            }
         }
     });
 }
 
 export function buildQueue(): Quest[] {
-    if (!QuestsStore) return [];
-    const { store } = settings;
-    const quests = [...QuestsStore.quests.values()] as Quest[];
-    const filtered = quests
-        .filter(x => {
-            if (!isQuestEnrolled(x) || isQuestCompleted(x)) return false;
-            if (isQuestExpired(x)) return false;
-
-            const info = getTaskInfo(x);
-            if (!info.name) return false;
-
-            if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-            if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
-
-            return true;
-        });
-    return sortQuests(filtered);
+    return sortQuests(getAllQuests().filter(x =>
+        x.id !== AppState.currentQuest?.id &&
+        isQuestEnrolled(x) &&
+        !isQuestCompleted(x) &&
+        !isQuestExpired(x) &&
+        isTaskTypeEnabled(getTaskInfo(x).name)
+    ));
 }
 
 export function getUnenrolledQuests(): Quest[] {
-    if (!QuestsStore) return [];
-    const { store } = settings;
-    const quests = [...QuestsStore.quests.values()] as Quest[];
-    return quests.filter(x => {
-        if (isQuestEnrolled(x) || isQuestCompleted(x)) return false;
-        if (isQuestExpired(x)) return false;
-
-        const info = getTaskInfo(x);
-        if (!info.name) return false;
-
-        if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-        if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
-
-        return true;
-    });
+    return getAllQuests().filter(isQuestValidForEnrollment);
 }
 
 export function getAllQuests(): Quest[] {
@@ -274,6 +265,7 @@ export function getAllQuests(): Quest[] {
 }
 
 let lastEnrollTimestamp = 0;
+const ENROLL_TIMEOUT_ERROR = "RestAPI timeout";
 
 export async function enroll(quest: Quest): Promise<boolean> {
     if (!quest?.id) return false;
@@ -283,10 +275,7 @@ export async function enroll(quest: Quest): Promise<boolean> {
     if (status?.enrolledAt || status?.enrolled_at || isStoreEnrolled) return true;
 
     if (isCurrentlyRateLimited()) {
-        const remaining = getRemainingRateLimitSec();
-        const mins = Math.ceil(remaining / 60);
-        const timeStr = remaining > 60 ? `~${mins}m (${remaining}s)` : `${remaining}s`;
-        debugLog(`[QuestManager] Skipping enroll for "${getQuestName(quest)}": Rate limit active (${timeStr} remaining)`);
+        debugLog(`[QuestManager] Skipping enroll for "${getQuestName(quest)}": Rate limit active (${formatRateLimitRemaining()} remaining)`);
         return false;
     }
     if (failedEnrollmentQuestIds.has(quest.id)) return false;
@@ -326,7 +315,7 @@ export async function enroll(quest: Quest): Promise<boolean> {
                     traffic_metadata_sealed: quest.trafficMetadata ?? quest.traffic_metadata_sealed ?? null
                 }
             }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("RestAPI timeout")), 8000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error(ENROLL_TIMEOUT_ERROR)), 8000))
         ]);
 
         if (QuestActions && typeof QuestActions.fetchQuests === "function") {
@@ -353,10 +342,11 @@ export async function enroll(quest: Quest): Promise<boolean> {
                     ? parseFloat(e.headers["retry-after"])
                     : 60;
             markRateLimited(retryAfterSec);
-            const remaining = getRemainingRateLimitSec();
-            const mins = Math.ceil(remaining / 60);
-            const timeStr = remaining > 60 ? `~${mins} min (${remaining}s)` : `${remaining}s`;
-            log(`⚠️ Rate limited on enrollment: Discord requires waiting ${timeStr}.`, "warn", true);
+            log(`⚠️ Rate limited on enrollment: Discord requires waiting ${formatRateLimitRemaining()}.`, "warn", true);
+        } else if (e?.message === ENROLL_TIMEOUT_ERROR) {
+            // The request may still succeed server-side, so don't blacklist the quest; refresh the store instead.
+            try { QuestActions?.fetchQuests?.(); } catch { }
+            log(`Enrollment timed out: ${questName}. Will retry on the next attempt.`, "warn", true);
         } else {
             failedEnrollmentQuestIds.add(quest.id);
             log(`Enrollment failed: ${questName}`, "error", true);
@@ -370,8 +360,11 @@ export function calculateQuestETA(quest: Quest): number {
     if (!info.name) return 0;
     const remaining = Math.max(0, info.target - info.progress);
     if (info.name.includes("VIDEO")) {
+        // Progress is limited both by the speed multiplier and by the server cap, which grows 1s per second.
         const speed = Math.max(1, settings.store.videoSpeed || 7);
-        return Math.ceil(remaining / speed);
+        const speedLimited = Math.ceil(remaining / speed);
+        const capLimited = info.target - getMaxAllowedVideoProgress(quest);
+        return Math.max(speedLimited, capLimited);
     }
     return remaining;
 }

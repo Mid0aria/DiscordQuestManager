@@ -39,7 +39,7 @@ export function playQuestCompleteSound(themeOverride?: string, volumeOverride?: 
         if (theme === "retro") {
             // Retro 8-bit celebratory level-up arpeggio (Square wave)
             const notes = [
-                { freq: 523.25, time: 0.0, dur: 0.08 },  // C5
+                { freq: 523.25, time: 0.0, dur: 0.08 }, // C5
                 { freq: 659.25, time: 0.07, dur: 0.08 }, // E5
                 { freq: 783.99, time: 0.14, dur: 0.08 }, // G5
                 { freq: 1046.50, time: 0.21, dur: 0.12 },// C6
@@ -102,7 +102,7 @@ export function playQuestCompleteSound(themeOverride?: string, volumeOverride?: 
         } else {
             // Default "chime": Crystal 4-note chord (Sine waves with rich harmonic decay)
             const notes = [
-                { freq: 523.25, time: 0.0, dur: 0.20 },  // C5
+                { freq: 523.25, time: 0.0, dur: 0.20 }, // C5
                 { freq: 659.25, time: 0.08, dur: 0.22 }, // E5
                 { freq: 783.99, time: 0.16, dur: 0.28 }, // G5
                 { freq: 1046.50, time: 0.24, dur: 0.60 } // C6

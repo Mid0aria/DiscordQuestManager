@@ -4,20 +4,62 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ButtonCompat } from "@components/Button";
 import { React, RestAPI, showToast, useEffect, useMemo, useState } from "@webpack/common";
 
 import { clearFailedEnrollmentCache, failedEnrollmentQuestIds, getAllQuests, getQuestName, getQuestReward, getTaskInfo } from "../api/questApi";
 import { vpnClient } from "../api/vpnClient";
+import { getDevBridgeStatus, regenerateDevBridgeToken } from "../core/devBridge";
 import { AppState, clearDebugLogs, debugLogs, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning } from "../core/state";
-import { ChannelStore, IdleStore, QuestActions, QuestsStore, RunningGameStore, StreamingStore } from "../core/stores";
+import { IdleStore, QuestActions, QuestsStore, RunningGameStore, StreamingStore } from "../core/stores";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vpnScanner";
 import { settings } from "../settings";
 import { Quest } from "../types";
+import { ButtonCompat } from "./ButtonCompat";
 import { addRegionChangeListener, openRegionPickerModal } from "./RegionPickerModal";
 
+function DevBridgePanel({ onCopy }: { onCopy: (text: string, label: string) => void; }) {
+    const bridge = getDevBridgeStatus();
+    const baseUrl = `http://127.0.0.1:${settings.store.devBridgePort}`;
+    const token = settings.store.devBridgeToken;
+    const curlExample = [
+        `curl -s -H "Authorization: Bearer ${token}" ${baseUrl}/state`,
+        `curl -s -H "Authorization: Bearer ${token}" "${baseUrl}/logs?since=0"`,
+        `curl -s -X POST -H "Authorization: Bearer ${token}" ${baseUrl}/actions/scan`
+    ].join("\n");
+
+    return (
+        <div className="vc-quest-debug-tab-content">
+            <p style={{ color: "var(--text-muted, #b5bac1)", fontSize: "13px", margin: "0 0 14px 0" }}>
+                Local HTTP bridge for scripts and tools. It only listens on 127.0.0.1, requires the bearer token below, rejects browser requests and stops when Debug Mode is turned off. Change the port in the plugin settings.
+            </p>
+
+            <div className="vc-quest-debug-meta-box">
+                <div><strong>Status:</strong> {bridge.running ? "🟢 Listening" : bridge.error ? `🔴 ${bridge.error}` : "⚪ Stopped"}</div>
+                <div><strong>URL:</strong> <code>{baseUrl}</code></div>
+                <div><strong>Token:</strong> <code>{token ? `${token.slice(0, 6)}…${token.slice(-4)}` : "Not generated"}</code></div>
+            </div>
+
+            <div className="vc-quest-debug-toolbar">
+                <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.BRAND} onClick={() => onCopy(token, "Bridge token")} disabled={!token}>
+                    📋 Copy Token
+                </ButtonCompat>
+                <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.PRIMARY} onClick={() => onCopy(curlExample, "curl examples")} disabled={!token}>
+                    📋 Copy curl Examples
+                </ButtonCompat>
+                <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.RED} onClick={() => regenerateDevBridgeToken()}>
+                    🔁 Regenerate Token
+                </ButtonCompat>
+            </div>
+
+            <pre className="vc-quest-debug-json-pre">
+                <code>{"GET  /state\nGET  /quests?raw=1\nGET  /quests/:id\nGET  /logs?since=<id>&limit=<n>\nGET  /settings\nGET  /history\nPOST /actions/scan   { \"vpnOnly\": true }  ?wait=1\nPOST /actions/run | pause | resume | skip\nPOST /actions/enroll/:id"}</code>
+            </pre>
+        </div>
+    );
+}
+
 export function DebugView() {
-    const [subTab, setSubTab] = useState<"explorer" | "probe" | "stores" | "logs" | "vpn">("explorer");
+    const [subTab, setSubTab] = useState<"explorer" | "probe" | "stores" | "logs" | "vpn" | "bridge">("explorer");
     const [allQuests, setAllQuests] = useState<Quest[]>([]);
     const [selectedQuestId, setSelectedQuestId] = useState<string>("");
     const [jsonSearchQuery, setJsonSearchQuery] = useState("");
@@ -317,7 +359,15 @@ export function DebugView() {
                 >
                     🌍 ExpressVPN MCP
                 </button>
+                <button
+                    className={`vc-quest-debug-subtab ${subTab === "bridge" ? "active" : ""}`}
+                    onClick={() => setSubTab("bridge")}
+                >
+                    🧪 Dev Bridge
+                </button>
             </div>
+
+            {subTab === "bridge" && <DevBridgePanel onCopy={copyToClipboard} />}
 
             {/* TAB 1: RAW QUEST EXPLORER */}
             {subTab === "explorer" && (

@@ -6,18 +6,13 @@
 
 import { debugLog, log, sleep } from "../core/state";
 import { settings } from "../settings";
+import { Native } from "../utils/native";
 
 export interface VpnTestResult {
     ok: boolean;
     state?: string;
     region?: string;
     error?: string;
-}
-
-function getNativeBridge(): any {
-    const { VencordNative } = (window as any);
-    if (!VencordNative || !VencordNative.pluginHelpers) return null;
-    return Object.values(VencordNative.pluginHelpers).find((x: any) => x?.isQuestManagerNativeBridge);
 }
 
 function parseMcpSseResponse(body: string): any {
@@ -56,15 +51,15 @@ class ExpressVpnClient {
         headers: Record<string, string>,
         body: string
     ): Promise<{ ok: boolean; status: number; headers: Record<string, string>; body: string; error?: string; }> {
-        const Native = getNativeBridge();
-        if (Native && typeof Native.questManagerMcpRequest === "function") {
-            return await Native.questManagerMcpRequest({
+        if (Native) {
+            const res = await Native.questManagerMcpRequest({
                 url,
                 method: "POST",
                 headers,
                 body,
                 timeoutMs: 8000
             });
+            return { status: 0, headers: {}, body: "", ...res };
         }
 
         try {
@@ -195,7 +190,7 @@ class ExpressVpnClient {
                 throw new Error(`MCP Tool '${name}' returned error: ${errMsg}`);
             }
 
-            const result = parsed.result;
+            const { result } = parsed;
             if (result?.isError) {
                 const text = result?.content?.[0]?.text || "Unknown tool error";
                 throw new Error(`ExpressVPN error: ${text}`);

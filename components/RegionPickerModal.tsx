@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ButtonCompat } from "@components/Button";
 import { ModalContent, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { React, showToast, ThemeStore, useEffect, useMemo, useState } from "@webpack/common";
 
 import { vpnClient } from "../api/vpnClient";
 import { settings } from "../settings";
+import { ButtonCompat } from "./ButtonCompat";
 
 export const DEFAULT_POPULAR_REGIONS = [
     "smart",

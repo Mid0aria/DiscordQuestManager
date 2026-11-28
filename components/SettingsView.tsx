@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { ButtonCompat } from "@components/Button";
 import { React, showToast, useState } from "@webpack/common";
 
 import { settings } from "../settings";
 import { playQuestCompleteSound, SOUND_THEMES } from "../utils/sound";
+import { ButtonCompat } from "./ButtonCompat";
 import { openRegionPickerModal } from "./RegionPickerModal";
 
 export function SettingsView() {
@@ -16,7 +16,7 @@ export function SettingsView() {
     const [_, setRenderTick] = useState(0);
     const rerender = () => setRenderTick(t => t + 1);
 
-    const store = settings.store;
+    const { store } = settings;
 
     const setBoolean = (key: keyof typeof settings.store, val: boolean) => {
         (store as any)[key] = val;
@@ -73,7 +73,7 @@ export function SettingsView() {
         store.overlayOpacity = 85;
         store.debugMode = false;
 
-        showToast({ text: "Settings reset to recommended defaults! 🔄", variant: "info" });
+        showToast({ text: "Settings reset to recommended defaults! 🔄", variant: "default" });
         rerender();
     };
 
