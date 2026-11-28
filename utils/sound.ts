@@ -7,11 +7,11 @@
 import { settings } from "../settings";
 
 export const SOUND_THEMES = [
-    { id: "retro", label: "🕹️ Retro 8-bit Fanfare" },
-    { id: "chime", label: "🔔 Crystal Chime" },
-    { id: "pop", label: "🫧 Modern Bubble Pop" },
-    { id: "arcade", label: "🪙 Arcade Coin / 1-Up" },
-    { id: "mute", label: "🔇 Mute (No Sound)" }
+    { id: "retro", label: "Retro 8-bit Fanfare" },
+    { id: "chime", label: "Crystal Chime" },
+    { id: "pop", label: "Modern Bubble Pop" },
+    { id: "arcade", label: "Arcade Coin / 1-Up" },
+    { id: "mute", label: "Mute (No Sound)" }
 ] as const;
 
 export type SoundThemeId = typeof SOUND_THEMES[number]["id"];

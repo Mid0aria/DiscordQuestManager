@@ -15,6 +15,7 @@ import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vp
 import { settings } from "../settings";
 import { Quest } from "../types";
 import { ButtonCompat } from "./ButtonCompat";
+import { Icon } from "./icons";
 import { addRegionChangeListener, openRegionPickerModal } from "./RegionPickerModal";
 
 function DevBridgePanel({ onCopy }: { onCopy: (text: string, label: string) => void; }) {
@@ -34,20 +35,20 @@ function DevBridgePanel({ onCopy }: { onCopy: (text: string, label: string) => v
             </p>
 
             <div className="vc-quest-debug-meta-box">
-                <div><strong>Status:</strong> {bridge.running ? "🟢 Listening" : bridge.error ? `🔴 ${bridge.error}` : "⚪ Stopped"}</div>
+                <div><strong>Status:</strong> {bridge.running ? "Listening" : bridge.error ? `Error: ${bridge.error}` : "Stopped"}</div>
                 <div><strong>URL:</strong> <code>{baseUrl}</code></div>
                 <div><strong>Token:</strong> <code>{token ? `${token.slice(0, 6)}…${token.slice(-4)}` : "Not generated"}</code></div>
             </div>
 
             <div className="vc-quest-debug-toolbar">
                 <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.BRAND} onClick={() => onCopy(token, "Bridge token")} disabled={!token}>
-                    📋 Copy Token
+                    Copy Token
                 </ButtonCompat>
                 <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.PRIMARY} onClick={() => onCopy(curlExample, "curl examples")} disabled={!token}>
-                    📋 Copy curl Examples
+                    Copy curl Examples
                 </ButtonCompat>
                 <ButtonCompat size={ButtonCompat.Sizes.SMALL} color={ButtonCompat.Colors.RED} onClick={() => regenerateDevBridgeToken()}>
-                    🔁 Regenerate Token
+                    Regenerate Token
                 </ButtonCompat>
             </div>
 
@@ -323,7 +324,7 @@ export function DebugView() {
                     onClick={refreshQuests}
                     title="Refresh all Quest Store entries"
                 >
-                    🔄 Refresh
+                    Refresh
                 </ButtonCompat>
             </div>
 
@@ -333,37 +334,37 @@ export function DebugView() {
                     className={`vc-quest-debug-subtab ${subTab === "explorer" ? "active" : ""}`}
                     onClick={() => setSubTab("explorer")}
                 >
-                    🔎 Raw Quest Explorer
+                    <Icon name="search" size={14} /> Raw Quest Explorer
                 </button>
                 <button
                     className={`vc-quest-debug-subtab ${subTab === "probe" ? "active" : ""}`}
                     onClick={() => setSubTab("probe")}
                 >
-                    📡 Live API Prober
+                    <Icon name="zap" size={14} /> Live API Prober
                 </button>
                 <button
                     className={`vc-quest-debug-subtab ${subTab === "stores" ? "active" : ""}`}
                     onClick={() => setSubTab("stores")}
                 >
-                    📦 Stores Inspector
+                    <Icon name="sliders" size={14} /> Stores Inspector
                 </button>
                 <button
                     className={`vc-quest-debug-subtab ${subTab === "logs" ? "active" : ""}`}
                     onClick={() => setSubTab("logs")}
                 >
-                    📜 Event Logs ({debugLogs.length})
+                    <Icon name="terminal" size={14} /> Event Logs ({debugLogs.length})
                 </button>
                 <button
                     className={`vc-quest-debug-subtab ${subTab === "vpn" ? "active" : ""}`}
                     onClick={() => setSubTab("vpn")}
                 >
-                    🌍 ExpressVPN MCP
+                    <Icon name="globe" size={14} /> ExpressVPN MCP
                 </button>
                 <button
                     className={`vc-quest-debug-subtab ${subTab === "bridge" ? "active" : ""}`}
                     onClick={() => setSubTab("bridge")}
                 >
-                    🧪 Dev Bridge
+                    <Icon name="plug" size={14} /> Dev Bridge
                 </button>
             </div>
 
@@ -383,7 +384,7 @@ export function DebugView() {
                                 {allQuests.map(q => {
                                     const task = getTaskInfo(q);
                                     const reward = getQuestReward(q);
-                                    const enrolled = q.userStatus?.enrolledAt ? "✅" : "⏳";
+                                    const enrolled = q.userStatus?.enrolledAt ? "✓" : "·";
                                     return (
                                         <option key={q.id} value={q.id}>
                                             {enrolled} {getQuestName(q)} [{task.name || "UNKNOWN"}] ({reward.name})
@@ -420,28 +421,28 @@ export function DebugView() {
                             color={ButtonCompat.Colors.BRAND}
                             onClick={() => copyToClipboard(JSON.stringify(selectedQuest, null, 2), "Full Quest JSON")}
                         >
-                            📋 Copy Full JSON
+                            Copy Full JSON
                         </ButtonCompat>
                         <ButtonCompat
                             size={ButtonCompat.Sizes.SMALL}
                             color={ButtonCompat.Colors.PRIMARY}
                             onClick={() => copyToClipboard(JSON.stringify(selectedQuest?.config?.taskConfig || selectedQuest?.config?.taskConfigV2 || {}, null, 2), "Task Config")}
                         >
-                            📋 Copy TaskConfig
+                            Copy TaskConfig
                         </ButtonCompat>
                         <ButtonCompat
                             size={ButtonCompat.Sizes.SMALL}
                             color={ButtonCompat.Colors.PRIMARY}
                             onClick={() => copyToClipboard(JSON.stringify(selectedQuest?.config?.rewards || (selectedQuest?.config as any)?.rewardsConfig || [], null, 2), "Rewards Config")}
                         >
-                            📋 Copy Rewards
+                            Copy Rewards
                         </ButtonCompat>
                         <ButtonCompat
                             size={ButtonCompat.Sizes.SMALL}
                             color={ButtonCompat.Colors.PRIMARY}
                             onClick={() => copyToClipboard(JSON.stringify(selectedQuest?.userStatus || {}, null, 2), "User Status")}
                         >
-                            📋 Copy UserStatus
+                            Copy UserStatus
                         </ButtonCompat>
                     </div>
 
@@ -463,7 +464,7 @@ export function DebugView() {
                             onClick={() => runProbe("/quests/@me")}
                             disabled={probeLoading}
                         >
-                            📡 GET /quests/@me
+                            GET /quests/@me
                         </ButtonCompat>
                         {selectedQuest && (
                             <>
@@ -486,7 +487,7 @@ export function DebugView() {
                                         });
                                     }}
                                 >
-                                    🔍 Preview Enroll Payload ({getQuestName(selectedQuest)})
+                                    Preview Enroll Payload ({getQuestName(selectedQuest)})
                                 </ButtonCompat>
                                 <ButtonCompat
                                     color={ButtonCompat.Colors.PRIMARY}
@@ -508,7 +509,7 @@ export function DebugView() {
                                         });
                                     }}
                                 >
-                                    🎁 Preview Claim Payload ({getQuestName(selectedQuest)})
+                                    Preview Claim Payload ({getQuestName(selectedQuest)})
                                 </ButtonCompat>
                             </>
                         )}
@@ -516,8 +517,7 @@ export function DebugView() {
 
                     {probeLoading && (
                         <div style={{ textAlign: "center", padding: "20px", color: "var(--text-muted, #b5bac1)" }}>
-                            Querying Discord API... ⏳
-                        </div>
+                            Querying Discord API...                        </div>
                     )}
 
                     {probeResult && !probeLoading && (
@@ -539,7 +539,7 @@ export function DebugView() {
                                     color={ButtonCompat.Colors.PRIMARY}
                                     onClick={() => copyToClipboard(JSON.stringify(probeResult.data, null, 2), "Probe Response")}
                                 >
-                                    📋 Copy
+                                    Copy
                                 </ButtonCompat>
                             </div>
                             <pre className="vc-quest-debug-json-pre" style={{ maxHeight: "300px" }}>
@@ -570,7 +570,7 @@ export function DebugView() {
                         </div>
                         <div className="vc-quest-stat-card">
                             <span className="vc-quest-stat-label">Idle / AFK Status</span>
-                            <div className="vc-quest-stat-val" style={{ fontSize: "16px", color: storeDiagnostics.isIdle ? "#f0b232" : "#23a559" }}>
+                            <div className={`vc-quest-stat-val ${storeDiagnostics.isIdle ? "warning" : "positive"}`} style={{ fontSize: "16px" }}>
                                 {storeDiagnostics.isIdle ? `Idle since ${storeDiagnostics.idleSince}` : "Active (Not Idle)"}
                             </div>
                         </div>
@@ -592,7 +592,7 @@ export function DebugView() {
                                 color={ButtonCompat.Colors.PRIMARY}
                                 onClick={() => copyToClipboard(JSON.stringify(QuestsStore?.quests ? Array.from(QuestsStore.quests.entries()) : {}, null, 2), "QuestsStore entries")}
                             >
-                                📋 Copy QuestsStore Map
+                                Copy QuestsStore Map
                             </ButtonCompat>
                         </div>
                         <pre className="vc-quest-debug-json-pre" style={{ maxHeight: "250px" }}>
@@ -641,14 +641,14 @@ export function DebugView() {
                                 color={ButtonCompat.Colors.PRIMARY}
                                 onClick={() => copyToClipboard(debugLogs.map(l => `[${l.time}] [${l.type.toUpperCase()}] ${l.msg}`).join("\n"), "Logs")}
                             >
-                                📋 Copy
+                                Copy
                             </ButtonCompat>
                             <ButtonCompat
                                 size={ButtonCompat.Sizes.MIN}
                                 color={ButtonCompat.Colors.RED}
                                 onClick={() => clearDebugLogs()}
                             >
-                                🗑️ Clear
+                                Clear
                             </ButtonCompat>
                         </div>
                     </div>
@@ -682,9 +682,9 @@ export function DebugView() {
 
                     {/* Rate Limit Warning Banner if active */}
                     {isCurrentlyRateLimited() && (
-                        <div style={{ backgroundColor: "#3a2a14", border: "1px solid #f9e2af", borderRadius: "8px", padding: "10px 14px", marginBottom: "14px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                            <span style={{ color: "#f9e2af", fontSize: "13px" }}>
-                                ⏳ <strong>Discord REST Rate Limit Active:</strong> Pausing quest enrollment for ~{getRemainingRateLimitSec()}s to protect your account.
+                        <div className="vc-quest-debug-warning">
+                            <span>
+                                <strong>Discord REST Rate Limit Active:</strong> Pausing quest enrollment for ~{getRemainingRateLimitSec()}s to protect your account.
                             </span>
                         </div>
                     )}
@@ -693,7 +693,7 @@ export function DebugView() {
                     <div className="vc-quest-debug-probe-card" style={{ marginBottom: "14px" }}>
                         <div className="vc-quest-debug-probe-card-header">
                             <span style={{ fontWeight: 600, color: "var(--text-normal, #dbdee1)" }}>
-                                ⚙️ VPN Scanner Configuration
+                                VPN Scanner Configuration
                             </span>
                             <span className={`vc-quest-debug-badge ${settings.store.enableVpnScanner ? "ok" : "idle"}`}>
                                 {settings.store.enableVpnScanner ? "Scanner Active" : "Scanner Disabled"}
@@ -713,7 +713,7 @@ export function DebugView() {
                                     onClick={openRegionPickerModal}
                                     style={{ marginLeft: "8px" }}
                                 >
-                                    🗺️ Checklist
+                                    Checklist
                                 </ButtonCompat>
                             </div>
                             <div className="vc-quest-debug-meta-row">
@@ -743,7 +743,7 @@ export function DebugView() {
                     <div className="vc-quest-debug-probe-card" style={{ marginBottom: "14px" }}>
                         <div className="vc-quest-debug-probe-card-header">
                             <span style={{ fontWeight: 600, color: "var(--text-normal, #dbdee1)" }}>
-                                🛡️ ExpressVPN MCP Live State
+                                ExpressVPN MCP Live State
                             </span>
                             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                                 <ButtonCompat
@@ -752,7 +752,7 @@ export function DebugView() {
                                     onClick={testVpn}
                                     disabled={vpnLoading}
                                 >
-                                    {vpnLoading ? "Connecting..." : "⚡ Test Connection"}
+                                    {vpnLoading ? "Connecting..." : "Test Connection"}
                                 </ButtonCompat>
                                 <ButtonCompat
                                     size={ButtonCompat.Sizes.SMALL}
@@ -760,7 +760,7 @@ export function DebugView() {
                                     onClick={fetchVpnRegions}
                                     disabled={vpnLoading}
                                 >
-                                    🗺️ Get Regions ({vpnRegions.length})
+                                    Get Regions ({vpnRegions.length})
                                 </ButtonCompat>
                                 <ButtonCompat
                                     size={ButtonCompat.Sizes.SMALL}
@@ -768,7 +768,7 @@ export function DebugView() {
                                     onClick={disconnectVpn}
                                     disabled={vpnLoading}
                                 >
-                                    🔌 Disconnect
+                                    Disconnect
                                 </ButtonCompat>
                             </div>
                         </div>
@@ -787,7 +787,7 @@ export function DebugView() {
                             {vpnStatus?.error && (
                                 <div className="vc-quest-debug-meta-row">
                                     <strong>Last Error:</strong>
-                                    <span style={{ color: "#f38ba8" }}>{vpnStatus.error}</span>
+                                    <span className="vc-quest-text-danger">{vpnStatus.error}</span>
                                 </div>
                             )}
                         </div>
@@ -796,7 +796,7 @@ export function DebugView() {
                     {/* Manual Region Switcher & Scan Card */}
                     <div className="vc-quest-debug-probe-card" style={{ marginBottom: "14px" }}>
                         <span style={{ fontWeight: 600, color: "var(--text-normal, #dbdee1)" }}>
-                            🌐 Manual Actions & Regional Scan
+                            Manual Actions & Regional Scan
                         </span>
 
                         <div className="vc-quest-debug-row" style={{ alignItems: "flex-end", gap: "10px", flexWrap: "wrap" }}>
@@ -827,14 +827,14 @@ export function DebugView() {
                                 disabled={vpnLoading || !selectedVpnRegion}
                                 style={{ flexShrink: 0 }}
                             >
-                                🚀 Connect Region
+                                Connect Region
                             </ButtonCompat>
                         </div>
 
                         <div style={{ borderTop: "1px solid var(--background-modifier-accent)", paddingTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                             <div>
                                 <span style={{ fontWeight: 600, display: "block", color: "var(--text-normal, #dbdee1)" }}>
-                                    🌍 Execute Full Target Scan
+                                    Execute Full Target Scan
                                 </span>
                                 <span style={{ fontSize: "12px", color: "var(--text-muted, #b5bac1)" }}>
                                     Iterates through: {settings.store.vpnTargetRegions || "smart"}
@@ -851,7 +851,7 @@ export function DebugView() {
                                             showToast({ text: "Scanner lock reset 🔓", variant: "success" });
                                         }}
                                     >
-                                        🔓 Reset Lock
+                                        Reset Lock
                                     </ButtonCompat>
                                 )}
                                 {failedEnrollmentQuestIds.size > 0 && (
@@ -863,7 +863,7 @@ export function DebugView() {
                                             showToast({ text: "Cleared failed quest blacklist", variant: "success" });
                                         }}
                                     >
-                                        🧹 Clear Blacklist ({failedEnrollmentQuestIds.size})
+                                        Clear Blacklist ({failedEnrollmentQuestIds.size})
                                     </ButtonCompat>
                                 )}
                                 <ButtonCompat
@@ -871,7 +871,7 @@ export function DebugView() {
                                     onClick={triggerVpnScan}
                                     disabled={vpnScanRunning || vpnLoading}
                                 >
-                                    {vpnScanRunning ? "🔄 Scanning..." : "▶ Run Scan Now"}
+                                    {vpnScanRunning ? "Scanning..." : "Run Scan Now"}
                                 </ButtonCompat>
                             </div>
                         </div>
@@ -882,14 +882,14 @@ export function DebugView() {
                         <div className="vc-quest-debug-probe-card">
                             <div className="vc-quest-debug-probe-card-header">
                                 <span style={{ fontWeight: 600, color: "var(--text-normal, #dbdee1)" }}>
-                                    📜 Raw Status Output
+                                    Raw Status Output
                                 </span>
                                 <ButtonCompat
                                     size={ButtonCompat.Sizes.MIN}
                                     color={ButtonCompat.Colors.PRIMARY}
                                     onClick={() => copyToClipboard(vpnStatus.statusText!, "Status")}
                                 >
-                                    📋 Copy
+                                    Copy
                                 </ButtonCompat>
                             </div>
                             <pre className="vc-quest-debug-json-pre">

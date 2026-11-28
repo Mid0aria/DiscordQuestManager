@@ -6,9 +6,11 @@
 
 import { React, showToast, useState } from "@webpack/common";
 
+import { applyUpdate, checkForUpdates, isOutdated } from "../api/updater";
 import { settings } from "../settings";
 import { playQuestCompleteSound, SOUND_THEMES } from "../utils/sound";
 import { ButtonCompat } from "./ButtonCompat";
+import { Icon } from "./icons";
 import { openRegionPickerModal } from "./RegionPickerModal";
 
 export function SettingsView() {
@@ -31,6 +33,13 @@ export function SettingsView() {
     const setString = (key: keyof typeof settings.store, val: string) => {
         (store as any)[key] = val;
         rerender();
+    };
+
+    const checkAndUpdate = async () => {
+        if (isOutdated) return applyUpdate();
+        const outdated = await checkForUpdates();
+        rerender();
+        if (!outdated) showToast({ text: "You are on the latest version!", variant: "success" });
     };
 
     const [vpnUrlDraft, setVpnUrlDraft] = useState(() => store.vpnMcpUrl || "");
@@ -82,7 +91,7 @@ export function SettingsView() {
             {/* Header info bar */}
             <div className="vc-quest-settings-topbar">
                 <div>
-                    <h3 className="vc-quest-settings-main-title">⚙️ QuestManager Settings</h3>
+                    <h3 className="vc-quest-settings-main-title">QuestManager Settings</h3>
                     <p className="vc-quest-settings-main-desc">
                         Configure automation rules, enrollment delays, and task behavior directly from this panel.
                     </p>
@@ -101,7 +110,7 @@ export function SettingsView() {
             {/* 1. Automation & Enrollment Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">⚡</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="zap" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">Automation & Enrollment Delays</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -264,7 +273,7 @@ export function SettingsView() {
             {/* 2. Tasks & Execution Speed Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">🎮</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="gamepad" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">Task Execution & Speed</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -335,9 +344,9 @@ export function SettingsView() {
                             value={store.questSortOrder || "video_first"}
                             onChange={e => setString("questSortOrder", e.target.value)}
                         >
-                            <option value="video_first">🎬 Video Quests First (Fastest)</option>
-                            <option value="activity_first">🎮 Activity/Game Quests First</option>
-                            <option value="expiring">⏳ Expiring Soonest First</option>
+                            <option value="video_first">Video Quests First (Fastest)</option>
+                            <option value="activity_first">Activity/Game Quests First</option>
+                            <option value="expiring">Expiring Soonest First</option>
                         </select>
                     </div>
 
@@ -400,7 +409,7 @@ export function SettingsView() {
             {/* 3. Safety & Conflict Management Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">🛡️</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="shield" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">Safety & Conflict Prevention</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -592,7 +601,7 @@ export function SettingsView() {
             {/* 4. ExpressVPN Geo-Scanner Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">🌍</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="globe" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">ExpressVPN Geo-Scanner Add-on</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -659,7 +668,7 @@ export function SettingsView() {
                             color={ButtonCompat.Colors.PRIMARY}
                             onClick={() => openRegionPickerModal()}
                         >
-                            🌍 Select Regions...
+                            <Icon name="map" /> Select Regions...
                         </ButtonCompat>
                     </div>
 
@@ -734,7 +743,7 @@ export function SettingsView() {
             {/* 5. Rewards & Notifications Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">🎁</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="gift" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">Rewards & Notifications</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -810,7 +819,7 @@ export function SettingsView() {
                                     onClick={() => playQuestCompleteSound(store.soundTheme || "retro", store.soundVolume ?? 80)}
                                     title="Test play the selected sound effect"
                                 >
-                                    ▶ Test
+                                    <Icon name="play" size={12} /> Test
                                 </ButtonCompat>
                             </div>
                         </div>
@@ -855,10 +864,10 @@ export function SettingsView() {
                             value={store.logLevel || "all"}
                             onChange={e => setString("logLevel", e.target.value)}
                         >
-                            <option value="all">🔔 All Messages & Progress</option>
-                            <option value="completed_only">🎉 Completions Only</option>
-                            <option value="errors_only">⚠️ Errors & Warnings Only</option>
-                            <option value="none">🔇 Silent (No Toasts)</option>
+                            <option value="all">All Messages & Progress</option>
+                            <option value="completed_only">Completions Only</option>
+                            <option value="errors_only">Errors & Warnings Only</option>
+                            <option value="none">Silent (No Toasts)</option>
                         </select>
                     </div>
                 </div>
@@ -867,7 +876,7 @@ export function SettingsView() {
             {/* 6. Interface & Overlay Section */}
             <div className="vc-quest-settings-section">
                 <div className="vc-quest-settings-section-header">
-                    <span className="vc-quest-settings-section-icon">🎨</span>
+                    <span className="vc-quest-settings-section-icon"><Icon name="palette" size={18} /></span>
                     <div>
                         <h4 className="vc-quest-settings-section-title">Interface & Floating Overlay</h4>
                         <span className="vc-quest-settings-section-sub">
@@ -909,8 +918,8 @@ export function SettingsView() {
                                 value={store.overlayStyle || "standard"}
                                 onChange={e => setString("overlayStyle", e.target.value)}
                             >
-                                <option value="standard">📦 Standard Floating Box</option>
-                                <option value="pill">💊 Compact Mini-Pill</option>
+                                <option value="standard">Standard Floating Box</option>
+                                <option value="pill">Compact Mini-Pill</option>
                             </select>
                         </div>
                     )}
@@ -966,7 +975,7 @@ export function SettingsView() {
                         <div className="vc-quest-settings-info">
                             <span className="vc-quest-settings-label">Developer Debug Mode</span>
                             <span className="vc-quest-settings-hint">
-                                Enables the 🐛 Debug tab in Quest Manager for API payloads, raw store inspections, and live logs.
+                                Enables the Debug tab in Quest Manager for API payloads, raw store inspections, and live logs.
                             </span>
                         </div>
                         <label className="vc-quest-settings-toggle">
@@ -977,6 +986,22 @@ export function SettingsView() {
                             />
                             <span className="vc-quest-settings-toggle-track" />
                         </label>
+                    </div>
+
+                    <div className="vc-quest-settings-row">
+                        <div className="vc-quest-settings-info">
+                            <span className="vc-quest-settings-label">Plugin Updates</span>
+                            <span className="vc-quest-settings-hint">
+                                Pull the latest QuestManager changes with git and rebuild Vencord.
+                            </span>
+                        </div>
+                        <ButtonCompat
+                            size={ButtonCompat.Sizes.SMALL}
+                            color={isOutdated ? ButtonCompat.Colors.BRAND : ButtonCompat.Colors.PRIMARY}
+                            onClick={checkAndUpdate}
+                        >
+                            {isOutdated ? "Install update" : "Check for updates"}
+                        </ButtonCompat>
                     </div>
                 </div>
             </div>

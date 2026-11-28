@@ -12,7 +12,10 @@
     position: relative;
     user-select: none;
     flex-shrink: 0;
-    transition: color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+    transition:
+        color 0.15s ease,
+        background-color 0.15s ease,
+        transform 0.1s ease;
 }
 
 .vc-quest-header-btn:hover {
@@ -27,7 +30,7 @@
 }
 
 .vc-quest-header-btn:focus-visible {
-    outline: 2px solid var(--brand-experiment, #5865F2);
+    outline: 2px solid var(--brand-experiment, #5865f2);
     outline-offset: 2px;
 }
 
@@ -43,8 +46,20 @@
     animation: vc-quest-header-pulse 2s infinite ease-in-out;
 }
 
+.vc-quest-header-btn-badge.paused {
+    background-color: var(--status-warning, #f0b232);
+    box-shadow: none;
+    animation: none;
+}
+
+.vc-quest-header-btn-badge.error {
+    background-color: var(--status-danger, #f23f43);
+    box-shadow: 0 0 6px var(--status-danger, #f23f43);
+}
+
 @keyframes vc-quest-header-pulse {
-    0%, 100% {
+    0%,
+    100% {
         transform: scale(1);
         opacity: 1;
     }
@@ -161,6 +176,13 @@
     font-weight: 500;
 }
 
+.vc-quest-hero-notice {
+    font-size: 13px;
+    color: var(--text-feedback-warning, #f0b232);
+    margin: 6px 0 0;
+    font-weight: 500;
+}
+
 .vc-quest-progress-container {
     display: flex;
     flex-direction: column;
@@ -203,8 +225,7 @@
 
 .vc-quest-progress-pct {
     font-size: 14px;
-    color: var(--text-brand, #5865F2);
-
+    color: var(--text-brand, #5865f2);
 }
 
 .vc-quest-progress-container.vc-compact .vc-quest-progress-pct {
@@ -223,17 +244,15 @@
 
 .vc-quest-progress-container.vc-compact .vc-quest-progress-track {
     height: 8px;
-
 }
 
 .vc-quest-progress-fill {
     position: relative;
     height: 100%;
-    background: linear-gradient(90deg, #5865F2, #a1aeff);
+    background: linear-gradient(90deg, #5865f2, #a1aeff);
 
     border-radius: 8px;
     transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-
 }
 
 .vc-quest-progress-glow {
@@ -455,6 +474,91 @@
     letter-spacing: 0.5px;
 }
 
+.vc-quest-list-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+}
+
+.vc-quest-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-quest-list-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-list-item-meta .vc-quest-list-item-type {
+    padding: 2px 6px;
+    font-size: 10px;
+}
+
+.vc-quest-list-item-reward {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.vc-quest-expiry-tag.urgent {
+    color: var(--text-feedback-warning, #f0b232);
+    font-weight: 600;
+}
+
+.vc-quest-row-progress {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--background-modifier-accent);
+    overflow: hidden;
+}
+
+.vc-quest-row-progress > div {
+    height: 100%;
+    background: var(--brand-500, #5865f2);
+}
+
+.vc-quest-list-item-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    margin-left: 12px;
+}
+
+.vc-quest-row-action {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text-normal);
+    background: var(--background-modifier-accent);
+    transition: filter 0.15s ease;
+}
+
+.vc-quest-row-action.primary {
+    color: var(--white, #fff);
+    background: var(--brand-500, #5865f2);
+}
+
+.vc-quest-row-action:hover:not(:disabled) {
+    filter: brightness(1.1);
+}
+
+.vc-quest-row-action:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
 .vc-quest-item-controls {
     display: flex;
     gap: 4px;
@@ -630,7 +734,9 @@
     justify-content: center;
     padding: 2px;
     border-radius: 4px;
-    transition: color 0.15s ease, background 0.15s ease;
+    transition:
+        color 0.15s ease,
+        background 0.15s ease;
 }
 
 .vc-quest-overlay-header-btn:hover {
@@ -745,23 +851,107 @@
 }
 
 .vc-quest-tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     padding: 12px 0;
     cursor: pointer;
+    background: none;
+    border: none;
     border-bottom: 2px solid transparent;
-    color: #b5bac1;
+    border-radius: 0;
+    font-family: inherit;
+    color: var(--interactive-normal, #b5bac1);
     font-weight: 500;
     font-size: 16px;
-    transition: all 0.2s ease;
+    transition:
+        color 0.2s ease,
+        border-color 0.2s ease;
 }
 
 .vc-quest-tab:hover {
-    color: #dbdee1;
+    color: var(--interactive-hover, #dbdee1);
+}
+
+.vc-quest-tab:focus-visible {
+    outline: 2px solid var(--focus-primary, #00a8fc);
+    outline-offset: 2px;
 }
 
 .vc-quest-tab.active {
-    border-bottom-color: #5865F2;
-    color: #ffffff;
+    border-bottom-color: var(--brand-500, #5865f2);
+    color: var(--interactive-active, #ffffff);
     font-weight: 600;
+}
+
+.vc-quest-icon {
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.vc-quest-inline-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.vc-quest-hero-ping {
+    font-size: 11px;
+    opacity: 0.8;
+    text-transform: none;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.vc-quest-badge.warning {
+    color: var(--text-feedback-warning, #f0b232);
+    background: color-mix(in srgb, var(--status-warning, #f0b232) 20%, transparent);
+}
+
+.vc-quest-badge.danger {
+    color: var(--text-feedback-critical, #f23f43);
+    background: color-mix(in srgb, var(--status-danger, #f23f43) 20%, transparent);
+}
+
+.vc-quest-stat-val.positive {
+    color: var(--text-feedback-positive, #23a559);
+}
+
+.vc-quest-stat-val.brand {
+    color: var(--brand-500, #5865f2);
+}
+
+.vc-quest-stat-val.warning {
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-modal-root {
+    --vc-quest-cat-video: #5865f2;
+    --vc-quest-cat-game: #57f287;
+    --vc-quest-cat-stream: #eb459e;
+    --vc-quest-cat-activity: #fee75c;
+}
+
+.vc-quest-cat-video {
+    background: var(--vc-quest-cat-video);
+}
+
+.vc-quest-cat-game {
+    background: var(--vc-quest-cat-game);
+}
+
+.vc-quest-cat-stream {
+    background: var(--vc-quest-cat-stream);
+}
+
+.vc-quest-cat-activity {
+    background: var(--vc-quest-cat-activity);
 }
 
 .vc-quest-tab-badge {
@@ -886,10 +1076,46 @@
     white-space: nowrap;
 }
 
-.vc-quest-pill-pct {
-    font-size: 11px;
-    font-weight: 800;
-    color: var(--brand-experiment-300, #a1aeff);
+.vc-quest-pill-ring {
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+}
+
+.vc-quest-pill-ring circle {
+    fill: none;
+    stroke-width: 2.5;
+}
+
+.vc-quest-pill-ring-track {
+    stroke: var(--background-modifier-accent);
+}
+
+.vc-quest-pill-ring-fill {
+    stroke: var(--brand-500, #5865f2);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.4s ease;
+}
+
+.vc-quest-overlay-notice {
+    padding: 0 12px;
+    font-size: 12px;
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-clickable {
+    cursor: pointer;
+}
+
+.vc-quest-chip-divider {
+    width: 1px;
+    align-self: stretch;
+    margin: 0 4px;
+    background: var(--background-modifier-accent);
+}
+
+.vc-quest-stat-sub {
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-quest-pill-eta {
@@ -963,7 +1189,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    transition:
+        transform 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .vc-quest-vault-card:hover {
@@ -1034,7 +1262,7 @@
     font-family: monospace;
     font-size: 13px;
     font-weight: 700;
-    color: #57F287;
+    color: #57f287;
     letter-spacing: 1px;
     user-select: all;
 }
@@ -1124,13 +1352,13 @@
 
 .vc-quest-chart-bar {
     width: 80%;
-    background: linear-gradient(180deg, #5865F2, #3b428a);
+    background: linear-gradient(180deg, #5865f2, #3b428a);
     border-radius: 4px 4px 0 0;
     transition: height 0.4s ease;
 }
 
 .vc-quest-chart-bar:hover {
-    background: linear-gradient(180deg, #7983f5, #5865F2);
+    background: linear-gradient(180deg, #7983f5, #5865f2);
 }
 
 .vc-quest-chart-label {
@@ -1206,19 +1434,19 @@
 
 .vc-quest-debug-badge.ok {
     background: rgba(35, 165, 89, 0.2);
-    color: #57F287;
+    color: #57f287;
     border: 1px solid rgba(35, 165, 89, 0.4);
 }
 
 .vc-quest-debug-badge.err {
     background: rgba(237, 66, 69, 0.2);
-    color: #ED4245;
+    color: #ed4245;
     border: 1px solid rgba(237, 66, 69, 0.4);
 }
 
 .vc-quest-debug-badge.idle {
     background: rgba(240, 178, 50, 0.2);
-    color: #FEE75C;
+    color: #fee75c;
     border: 1px solid rgba(240, 178, 50, 0.4);
 }
 
@@ -1258,7 +1486,7 @@
 }
 
 .vc-quest-debug-subtab.active {
-    background: var(--brand-experiment, #5865F2);
+    background: var(--brand-experiment, #5865f2);
     color: #ffffff;
     border-color: transparent;
 }
@@ -1307,7 +1535,7 @@
 
 .vc-quest-debug-select:focus,
 .vc-quest-debug-input:focus {
-    border-color: var(--brand-experiment, #5865F2);
+    border-color: var(--brand-experiment, #5865f2);
 }
 
 .vc-quest-debug-meta-box {
@@ -1341,8 +1569,25 @@
     align-items: center;
 }
 
+.vc-quest-debug-warning {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--status-warning, #f0b232);
+    background: color-mix(in srgb, var(--status-warning, #f0b232) 12%, transparent);
+    color: var(--text-feedback-warning, #f0b232);
+    font-size: 13px;
+}
+
+.vc-quest-text-danger {
+    color: var(--text-feedback-critical, #f23f43);
+}
+
 .vc-quest-debug-json-pre {
-    background: #111214;
+    background: var(--background-tertiary, #111214);
     border: 1px solid var(--background-modifier-accent);
     border-radius: 8px;
     padding: 14px;
@@ -1402,19 +1647,19 @@
 }
 
 .vc-quest-debug-log-item.log-info {
-    border-left-color: #5865F2;
+    border-left-color: #5865f2;
 }
 
 .vc-quest-debug-log-item.log-success {
-    border-left-color: #57F287;
+    border-left-color: #57f287;
 }
 
 .vc-quest-debug-log-item.log-warn {
-    border-left-color: #FEE75C;
+    border-left-color: #fee75c;
 }
 
 .vc-quest-debug-log-item.log-error {
-    border-left-color: #ED4245;
+    border-left-color: #ed4245;
 }
 
 .vc-quest-debug-log-time {
@@ -1439,17 +1684,17 @@
 
 .vc-quest-debug-log-badge.log-success {
     background: rgba(87, 242, 135, 0.2);
-    color: #57F287;
+    color: #57f287;
 }
 
 .vc-quest-debug-log-badge.log-warn {
     background: rgba(254, 231, 92, 0.2);
-    color: #FEE75C;
+    color: #fee75c;
 }
 
 .vc-quest-debug-log-badge.log-error {
     background: rgba(237, 66, 69, 0.2);
-    color: #ED4245;
+    color: #ed4245;
 }
 
 .vc-quest-debug-log-msg {
@@ -1584,7 +1829,7 @@
     padding: 2px 5px;
     border-radius: 4px;
     font-size: 10px;
-    color: #e0af68;
+    color: var(--text-feedback-warning, #e0af68);
     font-family: Consolas, monospace;
 }
 
@@ -1595,7 +1840,7 @@
 }
 
 .vc-quest-settings-badge-val {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
     color: var(--text-normal, #dbdee1);
     font-size: 12px;
     font-weight: 700;
@@ -1630,10 +1875,12 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--brand-experiment, #5865F2);
+    background: var(--brand-experiment, #5865f2);
     box-shadow: 0 0 6px rgba(88, 101, 242, 0.6);
     cursor: pointer;
-    transition: transform 0.1s ease, box-shadow 0.15s ease;
+    transition:
+        transform 0.1s ease,
+        box-shadow 0.15s ease;
 }
 
 .vc-quest-settings-slider::-webkit-slider-thumb:hover {
@@ -1666,7 +1913,7 @@
     right: 0;
     bottom: 0;
     background-color: var(--background-tertiary, #1e1f22);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.1));
     transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 24px;
 }
@@ -1685,8 +1932,8 @@
 }
 
 .vc-quest-settings-toggle input:checked + .vc-quest-settings-toggle-track {
-    background-color: var(--brand-experiment, #5865F2);
-    border-color: var(--brand-experiment, #5865F2);
+    background-color: var(--brand-experiment, #5865f2);
+    border-color: var(--brand-experiment, #5865f2);
 }
 
 .vc-quest-settings-toggle input:checked + .vc-quest-settings-toggle-track::before {
@@ -1708,7 +1955,7 @@
 }
 
 .vc-quest-settings-select:focus {
-    border-color: var(--brand-experiment, #5865F2);
+    border-color: var(--brand-experiment, #5865f2);
 }
 
 /* Modern Input Group */
@@ -1733,7 +1980,5 @@
 }
 
 .vc-quest-settings-text-input:focus {
-    border-color: var(--brand-experiment, #5865F2);
+    border-color: var(--brand-experiment, #5865f2);
 }
-
-

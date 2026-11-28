@@ -164,6 +164,21 @@ export function getTaskInfo(quest: Quest): QuestTaskInfo {
     };
 }
 
+const TASK_LABELS: Record<SupportedTask, string> = {
+    WATCH_VIDEO: "Watch video",
+    WATCH_VIDEO_ON_MOBILE: "Watch video on mobile",
+    PLAY_ON_DESKTOP: "Play on desktop",
+    STREAM_ON_DESKTOP: "Stream on desktop",
+    PLAY_ACTIVITY: "Play an activity",
+    PLAY_ON_XBOX: "Play on Xbox",
+    PLAY_ON_PLAYSTATION: "Play on PlayStation",
+    PLAY_ON_MOBILE: "Play on mobile"
+};
+
+export function getTaskLabel(taskName: SupportedTask | undefined): string {
+    return taskName ? TASK_LABELS[taskName] : "Unsupported task";
+}
+
 export function getTaskApplicationId(quest: Quest, taskName: SupportedTask): string | undefined {
     const rawConfig = quest.config as any;
     const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;

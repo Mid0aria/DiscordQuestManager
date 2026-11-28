@@ -4,14 +4,24 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React } from "@webpack/common";
+import { React, useState } from "@webpack/common";
 
-import { calculateQuestETA, formatETA, getQuestName, getQuestReward, getTaskInfo } from "../api/questApi";
+import { calculateQuestETA, formatETA, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getTaskLabel } from "../api/questApi";
 import { ORB_ICON_URL, Quest } from "../types";
+
+const URGENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+export interface QuestListItemAction {
+    label: string;
+    busyLabel?: string;
+    onClick: () => Promise<unknown> | void;
+    primary?: boolean;
+}
 
 interface QuestListItemProps {
     quest: Quest;
     isActive: boolean;
+    action?: QuestListItemAction;
     onRemove?: () => void;
     onMoveUp?: () => void;
     onMoveDown?: () => void;
@@ -19,32 +29,67 @@ interface QuestListItemProps {
     canMoveDown?: boolean;
 }
 
-export function QuestListItem({ quest, isActive, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown }: QuestListItemProps) {
+function formatTimeLeft(ms: number): string {
+    const hours = Math.floor(ms / (60 * 60 * 1000));
+    if (hours >= 48) return `${Math.floor(hours / 24)}d left`;
+    if (hours >= 1) return `${hours}h left`;
+    return `${Math.max(1, Math.floor(ms / 60000))}m left`;
+}
+
+export function QuestListItem({ quest, isActive, action, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown }: QuestListItemProps) {
+    const [busy, setBusy] = useState(false);
     const info = getTaskInfo(quest);
     const reward = getQuestReward(quest);
     const etaSec = calculateQuestETA(quest);
     const showControls = onRemove || onMoveUp || onMoveDown;
 
+    const expiresAt = new Date(getQuestExpiresAt(quest)).getTime();
+    const timeLeft = isNaN(expiresAt) ? null : expiresAt - Date.now();
+    const pct = info.target > 0 ? Math.min(100, Math.round((info.progress / info.target) * 100)) : 0;
+
+    const runAction = async () => {
+        if (!action || busy) return;
+        setBusy(true);
+        try {
+            await action.onClick();
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
         <div className={`vc-quest-list-item ${isActive ? "active" : ""}`}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px", minWidth: 0, flex: 1 }}>
-                <span className="vc-quest-list-item-name" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {getQuestName(quest)}
-                </span>
-                <div style={{ display: "flex", alignItems: "center", gap: "10px", fontSize: "12px", color: "var(--text-muted)" }}>
-                    <span style={{ display: "flex", gap: "5px", alignItems: "center" }}>
+            <div className="vc-quest-list-item-main">
+                <span className="vc-quest-list-item-name vc-quest-truncate">{getQuestName(quest)}</span>
+                <div className="vc-quest-list-item-meta">
+                    <span className="vc-quest-list-item-type">{getTaskLabel(info.name)}</span>
+                    <span className="vc-quest-list-item-reward">
                         <video src={ORB_ICON_URL} autoPlay loop muted playsInline width="14" height="14" style={{ pointerEvents: "none" }} />
                         {reward.orbs > 0 ? `${reward.orbs} Orbs` : reward.name}
                     </span>
-                    {etaSec > 0 && (
-                        <span className="vc-quest-eta-tag">
-                            ⏱️ ~{formatETA(etaSec)}
+                    {etaSec > 0 && <span>~{formatETA(etaSec)}</span>}
+                    {timeLeft != null && timeLeft > 0 && (
+                        <span className={`vc-quest-expiry-tag ${timeLeft <= URGENT_EXPIRY_MS ? "urgent" : ""}`}>
+                            {formatTimeLeft(timeLeft)}
                         </span>
                     )}
                 </div>
+                {pct > 0 && pct < 100 && (
+                    <div className="vc-quest-row-progress" title={`${pct}%`}>
+                        <div style={{ width: `${pct}%` }} />
+                    </div>
+                )}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-                <span className="vc-quest-list-item-type">{info.name ?? "?"}</span>
+            <div className="vc-quest-list-item-side">
+                {action && (
+                    <button
+                        className={`vc-quest-row-action ${action.primary ? "primary" : ""}`}
+                        disabled={busy}
+                        onClick={runAction}
+                    >
+                        {busy ? (action.busyLabel ?? "…") : action.label}
+                    </button>
+                )}
                 {showControls && (
                     <div className="vc-quest-item-controls">
                         {onMoveUp && (
@@ -52,7 +97,7 @@ export function QuestListItem({ quest, isActive, onRemove, onMoveUp, onMoveDown,
                                 className="vc-quest-item-control-btn"
                                 disabled={!canMoveUp}
                                 title="Move up"
-                                onClick={e => { e.stopPropagation(); onMoveUp(); }}
+                                onClick={onMoveUp}
                             >▲</button>
                         )}
                         {onMoveDown && (
@@ -60,14 +105,14 @@ export function QuestListItem({ quest, isActive, onRemove, onMoveUp, onMoveDown,
                                 className="vc-quest-item-control-btn"
                                 disabled={!canMoveDown}
                                 title="Move down"
-                                onClick={e => { e.stopPropagation(); onMoveDown(); }}
+                                onClick={onMoveDown}
                             >▼</button>
                         )}
                         {onRemove && (
                             <button
                                 className="vc-quest-item-control-btn vc-quest-item-remove"
                                 title="Remove from queue"
-                                onClick={e => { e.stopPropagation(); onRemove(); }}
+                                onClick={onRemove}
                             >✕</button>
                         )}
                     </div>

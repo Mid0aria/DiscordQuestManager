@@ -79,6 +79,14 @@ let gateMonitor: ReturnType<typeof setInterval> | null = null;
 
 export const getAutoPauseReason = () => autoPauseReason;
 
+// Last failed quest, shown as an error badge until the next success or until the user opens the dashboard.
+let lastFailure: { questName: string; message: string; } | null = null;
+
+export const getLastFailure = () => lastFailure;
+export function clearLastFailure() {
+    lastFailure = null;
+}
+
 function checkGates() {
     const reason = findBlockingGate();
     if (reason && !autoPauseReason && !AppState.pauseManager.isPaused) {
@@ -166,6 +174,7 @@ export async function runWorker(): Promise<void> {
                 // skipCurrentQuest() already logged the skip; nothing left to do for this quest.
                 if (!isRunning || AppState.skipRequested) continue;
 
+                lastFailure = null;
                 log(`Congratulations! ${getQuestName(quest)} completed! 🎉`, "success", true);
                 playQuestCompleteSound();
                 if (settings.store.autoClaimRewards) {
@@ -183,6 +192,7 @@ export async function runWorker(): Promise<void> {
             } catch (e) {
                 console.error("[QuestManager]", e);
                 const questName = getQuestName(quest);
+                lastFailure = { questName, message: e instanceof Error ? e.message : String(e) };
                 log(`Error: ${questName} failed${e instanceof Error ? ` (${e.message})` : ""}.`, "error", true);
 
                 if (settings.store.autoRequeueFailed && isRunning) {

@@ -11,10 +11,12 @@ import { createRoot, React, useEffect, useRef, useState } from "@webpack/common"
 import { calculateTotalQueueETA, formatETA, getQuestName, getTaskInfo } from "../api/questApi";
 import { AppState, isRunning } from "../core/state";
 import { QuestsStore } from "../core/stores";
-import { pauseWorker, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
+import { getAutoPauseReason, pauseWorker, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { settings } from "../settings";
 import { Quest } from "../types";
+import { Icon } from "./icons";
 import { ProgressBar } from "./ProgressBar";
+import { openQuestManagerModal } from "./QuestModal";
 import { StatusIcon } from "./StatusIcon";
 
 // Discord's renderer does not expose `window.localStorage`, so overlay position
@@ -51,6 +53,24 @@ function snapToEdges(pos: OverlayPosition, el: HTMLElement): OverlayPosition {
     return { x, y };
 }
 
+function ProgressRing({ pct }: { pct: number; }) {
+    const radius = 7;
+    const circumference = 2 * Math.PI * radius;
+    return (
+        <svg className="vc-quest-pill-ring" width="18" height="18" viewBox="0 0 18 18" aria-label={`${pct}%`}>
+            <circle cx="9" cy="9" r={radius} className="vc-quest-pill-ring-track" />
+            <circle
+                cx="9"
+                cy="9"
+                r={radius}
+                className="vc-quest-pill-ring-fill"
+                strokeDasharray={circumference}
+                strokeDashoffset={circumference * (1 - pct / 100)}
+            />
+        </svg>
+    );
+}
+
 function GripIcon() {
     return (
         <svg className="vc-quest-overlay-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
@@ -71,6 +91,7 @@ export function QuestOverlay() {
     const [isDragging, setIsDragging] = useState(false);
     const rootRef = useRef<HTMLDivElement | null>(null);
     const draggingRef = useRef(false);
+    const draggedRef = useRef(false);
     const dragOffsetRef = useRef({ x: 0, y: 0 });
 
     useEffect(() => {
@@ -92,12 +113,15 @@ export function QuestOverlay() {
     useEffect(() => {
         const onMouseMove = (e: MouseEvent) => {
             if (!draggingRef.current || !rootRef.current) return;
-            const next = { x: e.clientX - dragOffsetRef.current.x, y: e.clientY - dragOffsetRef.current.y };
+            draggedRef.current = true;
+            const next ={ x: e.clientX - dragOffsetRef.current.x, y: e.clientY - dragOffsetRef.current.y };
             setPosition(clampPosition(next, rootRef.current));
         };
         const onMouseUp = () => {
             if (!draggingRef.current) return;
             draggingRef.current = false;
+            // Reset after the click event of this same gesture has been dispatched.
+            setTimeout(() => { draggedRef.current = false; }, 0);
             setIsDragging(false);
             setPosition(pos => {
                 if (!pos || !rootRef.current) return pos;
@@ -139,9 +163,21 @@ export function QuestOverlay() {
         const rect = rootRef.current.getBoundingClientRect();
         dragOffsetRef.current = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         draggingRef.current = true;
+        draggedRef.current = false;
         setIsDragging(true);
         e.preventDefault();
     };
+
+    // A drag ends with a click event too, so only open the dashboard when the widget didn't move.
+    const onWidgetClick = (e: React.MouseEvent) => {
+        if (draggedRef.current || (e.target as HTMLElement).closest("button")) return;
+        openQuestManagerModal();
+    };
+
+    const autoPauseReason = getAutoPauseReason();
+    const tooltip = pauseManager.isPaused && autoPauseReason
+        ? `Paused: ${autoPauseReason}`
+        : currentQuest ? `${getQuestName(currentQuest)} · click to open` : "Click to open Quest Manager";
 
     const resetPosition = () => {
         setPosition(null);
@@ -165,30 +201,29 @@ export function QuestOverlay() {
                 ref={rootRef}
                 style={positionStyle}
                 onMouseDown={onHeaderMouseDown}
+                onClick={onWidgetClick}
+                title={tooltip}
             >
                 <GripIcon />
-                <StatusIcon status={workerStatus} />
+                {currentQuest ? <ProgressRing pct={pct} /> : <StatusIcon status={workerStatus} />}
                 <span className="vc-quest-pill-title">
                     {currentQuest ? getQuestName(currentQuest) : "Idle"}
                 </span>
-                {currentQuest && (
-                    <span className="vc-quest-pill-pct">{pct}%</span>
-                )}
                 {totalETA > 0 && (
                     <span className="vc-quest-pill-eta">~{formatETA(totalETA)}</span>
                 )}
                 <div className="vc-quest-pill-actions">
                     {activeWorker && !pauseManager.isPaused && (
-                        <button className="vc-quest-pill-btn" onClick={pauseWorker} title="Pause">⏸</button>
+                        <button className="vc-quest-pill-btn" onClick={pauseWorker} title="Pause"><Icon name="pause" size={12} /></button>
                     )}
                     {activeWorker && pauseManager.isPaused && (
-                        <button className="vc-quest-pill-btn green" onClick={resumeWorker} title="Resume">▶</button>
+                        <button className="vc-quest-pill-btn green" onClick={resumeWorker} title="Resume"><Icon name="play" size={12} /></button>
                     )}
                     {!activeWorker && isRunning && queue.length > 0 && (
-                        <button className="vc-quest-pill-btn brand" onClick={() => runWorker()} title="Start">▶</button>
+                        <button className="vc-quest-pill-btn brand" onClick={() => runWorker()} title="Start"><Icon name="play" size={12} /></button>
                     )}
                     {activeWorker && currentQuest && (
-                        <button className="vc-quest-pill-btn" onClick={() => skipCurrentQuest()} title="Skip">⏭</button>
+                        <button className="vc-quest-pill-btn" onClick={() => skipCurrentQuest()} title="Skip"><Icon name="skip" size={12} /></button>
                     )}
                 </div>
             </div>
@@ -215,7 +250,7 @@ export function QuestOverlay() {
                 <div className="vc-quest-overlay-header-btns">
                     {totalETA > 0 && (
                         <span className="vc-quest-overlay-eta" title="Total Queue ETA">
-                            ⏱️ ~{formatETA(totalETA)}
+                            <Icon name="clock" size={11} /> ~{formatETA(totalETA)}
                         </span>
                     )}
                     {position && (
@@ -224,7 +259,7 @@ export function QuestOverlay() {
                             onClick={resetPosition}
                             title="Reset position"
                         >
-                            ⟲
+                            <Icon name="refresh" size={12} />
                         </button>
                     )}
                     <button
@@ -232,15 +267,18 @@ export function QuestOverlay() {
                         onClick={() => setMinimized(m => !m)}
                         title={minimized ? "Expand" : "Minimize"}
                     >
-                        {minimized ? "➕" : "➖"}
+                        <Icon name={minimized ? "plus" : "minus"} size={12} />
                     </button>
                 </div>
             </div>
 
             {!minimized && (
                 <>
+                    {pauseManager.isPaused && autoPauseReason && (
+                        <div className="vc-quest-overlay-notice">Paused: {autoPauseReason}</div>
+                    )}
                     {currentQuest && currentInfo ? (
-                        <div className="vc-quest-overlay-body">
+                        <div className="vc-quest-overlay-body vc-quest-clickable" onClick={onWidgetClick} title={tooltip}>
                             <div className="vc-quest-overlay-name">{getQuestName(currentQuest)}</div>
                             <ProgressBar progress={currentInfo.progress} target={currentInfo.target} compact={true} />
                         </div>
@@ -253,22 +291,22 @@ export function QuestOverlay() {
                     <div className="vc-quest-overlay-actions">
                         {activeWorker && !pauseManager.isPaused && (
                             <button className="vc-quest-overlay-btn" onClick={pauseWorker}>
-                                ⏸ Pause
+                                <Icon name="pause" size={12} /> Pause
                             </button>
                         )}
                         {activeWorker && pauseManager.isPaused && (
                             <button className="vc-quest-overlay-btn vc-quest-btn-green" onClick={resumeWorker}>
-                                ▶ Resume
+                                <Icon name="play" size={12} /> Resume
                             </button>
                         )}
                         {!activeWorker && isRunning && queue.length > 0 && (
                             <button className="vc-quest-overlay-btn vc-quest-btn-brand" onClick={() => runWorker()}>
-                                ▶ Start
+                                <Icon name="play" size={12} /> Start
                             </button>
                         )}
                         {activeWorker && currentQuest && (
                             <button className="vc-quest-overlay-btn" onClick={() => skipCurrentQuest()}>
-                                ⏭ Skip
+                                <Icon name="skip" size={12} /> Skip
                             </button>
                         )}
                     </div>

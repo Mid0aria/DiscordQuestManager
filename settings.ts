@@ -69,11 +69,11 @@ export const settings = definePluginSettings({
         description: "Audio theme to play when a quest completes.",
         default: "retro",
         options: [
-            { label: "🕹️ Retro 8-bit Fanfare", value: "retro" },
-            { label: "🔔 Crystal Chime", value: "chime" },
-            { label: "🫧 Modern Bubble Pop", value: "pop" },
-            { label: "🪙 Arcade Coin / 1-Up", value: "arcade" },
-            { label: "🔇 Mute", value: "mute" },
+            { label: "Retro 8-bit Fanfare", value: "retro" },
+            { label: "Crystal Chime", value: "chime" },
+            { label: "Modern Bubble Pop", value: "pop" },
+            { label: "Arcade Coin / 1-Up", value: "arcade" },
+            { label: "Mute", value: "mute" },
         ],
     },
     soundVolume: {

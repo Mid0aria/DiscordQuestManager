@@ -10,6 +10,7 @@ import { React, showToast, ThemeStore, useEffect, useMemo, useState } from "@web
 import { vpnClient } from "../api/vpnClient";
 import { settings } from "../settings";
 import { ButtonCompat } from "./ButtonCompat";
+import { Icon } from "./icons";
 
 export const DEFAULT_POPULAR_REGIONS = [
     "smart",
@@ -36,7 +37,7 @@ export const DEFAULT_POPULAR_REGIONS = [
 ];
 
 export function formatRegionName(slug: string): string {
-    if (slug === "smart") return "⚡ Smart Location (Fastest / Recommended)";
+    if (slug === "smart") return "Smart Location (Fastest / Recommended)";
     return slug
         .split("-")
         .map(word => {
@@ -154,7 +155,7 @@ export function RegionPickerModal({ props }: RegionPickerModalProps) {
             <ModalHeaderCmp separator={false} style={{ padding: "20px 24px 10px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div>
                     <h2 style={{ margin: 0, fontSize: "18px", fontWeight: 700, color: "var(--header-primary, #ffffff)" }}>
-                        🌍 Select ExpressVPN Target Regions
+                        Select ExpressVPN Target Regions
                     </h2>
                     <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "var(--text-muted, #b5bac1)" }}>
                         Check the countries/cities to scan for region-exclusive Discord quests.
@@ -170,7 +171,7 @@ export function RegionPickerModal({ props }: RegionPickerModalProps) {
                 <div style={{ margin: "10px 0 12px 0" }}>
                     <input
                         className="vc-quest-debug-input"
-                        placeholder="🔍 Search country or city (e.g. usa, germany, turkey, japan, uk)..."
+                        placeholder="Search country or city (e.g. usa, germany, turkey, japan, uk)..."
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         style={{ width: "100%", boxSizing: "border-box" }}
@@ -184,7 +185,7 @@ export function RegionPickerModal({ props }: RegionPickerModalProps) {
                         color={ButtonCompat.Colors.PRIMARY}
                         onClick={handleSelectPopular}
                     >
-                        ⭐ Select Popular (US, UK, DE, TR, JP)
+                        Select Popular (US, UK, DE, TR, JP)
                     </ButtonCompat>
                     <ButtonCompat
                         size={ButtonCompat.Sizes.MIN}
@@ -248,7 +249,7 @@ export function RegionPickerModal({ props }: RegionPickerModalProps) {
                                             type="checkbox"
                                             checked={isChecked}
                                             onChange={() => toggleRegion(slug)}
-                                            style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "#5865f2" }}
+                                            style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--brand-500, #5865f2)" }}
                                             onClick={e => e.stopPropagation()}
                                         />
                                         <span style={{ fontWeight: isChecked ? 600 : 400, color: isChecked ? "var(--header-primary, #ffffff)" : "var(--text-normal, #dbdee1)", fontSize: "13.5px" }}>
@@ -290,7 +291,7 @@ export function RegionPickerModal({ props }: RegionPickerModalProps) {
                             color={ButtonCompat.Colors.BRAND}
                             onClick={handleSave}
                         >
-                            💾 Save Target Regions
+                            <Icon name="save" /> Save Target Regions
                         </ButtonCompat>
                     </div>
                 </div>
@@ -319,7 +320,7 @@ export function RegionPickerSettingsButton() {
                     color={ButtonCompat.Colors.BRAND}
                     onClick={openRegionPickerModal}
                 >
-                    🗺️ Select Target Regions ({items.length} Selected)
+                    <Icon name="map" /> Select Target Regions ({items.length} Selected)
                 </ButtonCompat>
                 <span style={{ fontSize: "12px", color: "var(--text-muted, #b5bac1)" }}>
                     Click button to check/uncheck countries & regions
@@ -357,7 +358,7 @@ export function RegionPickerSettingsButton() {
                                     borderRadius: "4px",
                                     background: "var(--background-tertiary, #1e1f22)",
                                     color: "var(--header-primary, #ffffff)",
-                                    border: "1px solid rgba(88, 101, 242, 0.4)"
+                                    border: "1px solid color-mix(in srgb, var(--brand-500, #5865f2) 40%, transparent)"
                                 }}
                             >
                                 {formatRegionName(slug)}

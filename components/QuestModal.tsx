@@ -7,23 +7,56 @@
 import { ModalContent, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { React, showToast, ThemeStore, useEffect, useMemo, useState } from "@webpack/common";
 
-import { calculateTotalQueueETA, claimQuestReward, formatETA, getAllQuests, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getUnenrolledQuests } from "../api/questApi";
-import { applyUpdate, checkForUpdates, isOutdated } from "../api/updater";
-import { clearUserHistory, getUserStats, markRewardCodeUsed, UserStats } from "../core/db";
+import { calculateQuestETA, calculateTotalQueueETA, claimQuestReward, formatETA, getAllQuests, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getTaskLabel, getUnenrolledQuests } from "../api/questApi";
+import { clearUserHistory, getUserStats, markRewardCodeUsed, QuestHistoryEntry, UserStats } from "../core/db";
 import { AppState, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning } from "../core/state";
 import { QuestsStore } from "../core/stores";
 import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../core/vpnScanner";
-import { enrollAll, enrollQuest, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
+import { clearLastFailure, enrollAll, enrollQuest, getAutoPauseReason, initQueue, moveQueueItem, pauseWorker, removeFromQueue, resumeWorker, runWorker, skipCurrentQuest } from "../core/worker";
 import { settings } from "../settings";
 import { ORB_ICON_URL, Quest } from "../types";
 import { getRedeemInfo } from "../utils/redeem";
 import { ButtonCompat } from "./ButtonCompat";
 import { DebugView } from "./DebugView";
+import { Icon, IconName } from "./icons";
 import { ProgressBar } from "./ProgressBar";
 import { QuestListItem } from "./QuestListItem";
 import { openRegionPickerModal } from "./RegionPickerModal";
 import { SettingsView } from "./SettingsView";
 import { StatusIcon } from "./StatusIcon";
+
+type TabId = "quests" | "vault" | "stats" | "settings" | "debug";
+
+const TABS: { id: TabId; label: string; icon?: IconName; }[] = [
+    { id: "quests", label: "Quests" },
+    { id: "vault", label: "Reward Vault", icon: "gift" },
+    { id: "stats", label: "Analytics", icon: "chart" },
+    { id: "settings", label: "Settings", icon: "sliders" },
+    { id: "debug", label: "Debug", icon: "terminal" }
+];
+
+function getVaultPlatform(entry: QuestHistoryEntry): string | null {
+    if (!entry.code) return null;
+    const platform = getRedeemInfo(entry.code, entry.name, entry.rewardName)?.platform;
+    return !platform || platform === "External" ? "Other" : platform;
+}
+
+// History stores the Nitro-boosted orb amount; the reward name ("700 Orbs") still holds the base amount.
+function getNitroBonus(entry: QuestHistoryEntry): number {
+    const base = Number(entry.rewardName.match(/([\d.,]+)\s*orbs?/i)?.[1]?.replace(/[.,]/g, ""));
+    return base > 0 && entry.orbs > base ? entry.orbs - base : 0;
+}
+
+function formatCountdown(sec: number): string {
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+function formatAgo(timestamp: number): string {
+    const minutes = Math.floor((Date.now() - timestamp) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes}m ago`;
+    return `${Math.floor(minutes / 60)}h ago`;
+}
 
 interface QuestManagerModalProps {
     props: any;
@@ -31,11 +64,12 @@ interface QuestManagerModalProps {
 
 export function QuestManagerModal({ props }: QuestManagerModalProps) {
     const [now, setNow] = useState(Date.now());
-    const [activeTab, setActiveTab] = useState<"quests" | "vault" | "stats" | "settings" | "debug">("quests");
+    const [activeTab, setActiveTab] = useState<TabId>("quests");
     const [userStats, setUserStats] = useState<UserStats | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [filterCategory, setFilterCategory] = useState<"all" | "video" | "activity" | "expiring" | "orbs">("all");
     const [vaultFilter, setVaultFilter] = useState<"all" | "unused" | "used">("all");
+    const [platformFilter, setPlatformFilter] = useState<string | null>(null);
     const [vpnScanning, setVpnScanning] = useState(false);
     const [vpnScanRegion, setVpnScanRegion] = useState<string | null>(null);
 
@@ -83,6 +117,80 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     const unenrolledQuests = getUnenrolledQuests();
 
     const totalETA = calculateTotalQueueETA(queue, currentQuest);
+    const autoPauseReason = getAutoPauseReason();
+    const rateLimited = isCurrentlyRateLimited();
+
+    const renderEnrollButton = (primary: boolean) => (
+        <ButtonCompat
+            color={primary && !rateLimited ? ButtonCompat.Colors.BRAND : ButtonCompat.Colors.PRIMARY}
+            onClick={() => enrollAll().then(refresh)}
+            className={primary ? "vc-quest-btn-glow" : undefined}
+            disabled={unenrolledQuests.length === 0 || rateLimited}
+            title={rateLimited ? "Discord enrollment rate limit is active." : undefined}
+        >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M12 5v14M5 12h14" />
+            </svg>
+            {rateLimited ? `Rate limited · ${formatCountdown(getRemainingRateLimitSec())}` : `Enroll all (${unenrolledQuests.length})`}
+        </ButtonCompat>
+    );
+
+    // One primary action at a time: control the running worker, otherwise start the queue, otherwise enroll.
+    const renderPrimaryAction = () => {
+        if (activeWorker) {
+            return isPaused
+                ? <ButtonCompat color={ButtonCompat.Colors.GREEN} onClick={resumeWorker}><Icon name="play" /> Resume</ButtonCompat>
+                : <ButtonCompat color={ButtonCompat.Colors.PRIMARY} onClick={pauseWorker}><Icon name="pause" /> Pause</ButtonCompat>;
+        }
+        if (queue.length > 0) {
+            return (
+                <ButtonCompat color={ButtonCompat.Colors.BRAND} className="vc-quest-btn-glow" onClick={() => runWorker()}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polygon points="5 3 19 12 5 21 5 3" />
+                    </svg>
+                    Start ({queue.length})
+                </ButtonCompat>
+            );
+        }
+        if (unenrolledQuests.length > 0) return renderEnrollButton(true);
+        return null;
+    };
+    const showSecondaryEnroll = (activeWorker || queue.length > 0) && unenrolledQuests.length > 0;
+    const hero = getHeroText();
+
+    function getHeroText(): { title: string; subtitle: string; } {
+        if (currentQuest && currentInfo) {
+            const reward = getQuestReward(currentQuest);
+            const eta = calculateQuestETA(currentQuest);
+            return {
+                title: getQuestName(currentQuest),
+                subtitle: [getTaskLabel(currentInfo.name), reward.name, eta > 0 ? `~${formatETA(eta)} left` : null].filter(Boolean).join(" · ")
+            };
+        }
+        if (queue.length > 0) {
+            return {
+                title: `${queue.length} quest${queue.length === 1 ? "" : "s"} queued`,
+                subtitle: `About ${formatETA(totalETA)} in total. Press Start to begin.`
+            };
+        }
+        if (unenrolledQuests.length > 0) {
+            return {
+                title: `${unenrolledQuests.length} quest${unenrolledQuests.length === 1 ? "" : "s"} available`,
+                subtitle: "Enroll to add them to the queue."
+            };
+        }
+        if (allQuests.length === 0) {
+            return {
+                title: "No quests loaded",
+                subtitle: "Discord may not offer quests in your region. Connect a VPN and reload Discord (Ctrl+R)."
+            };
+        }
+        const { lastScanTime } = getVpnScannerState();
+        return {
+            title: "All caught up",
+            subtitle: lastScanTime ? `No new quests. Last scan ${formatAgo(lastScanTime)}.` : "No new quests right now."
+        };
+    }
 
     const refresh = () => {
         setNow(Date.now());
@@ -221,9 +329,11 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
         let streamCount = 0;
         let activityCount = 0;
         let promoCodeCount = 0;
+        let nitroBonusOrbs = 0;
 
         for (const h of history) {
             if (h.code) promoCodeCount++;
+            nitroBonusOrbs += getNitroBonus(h);
             const dateStr = h.date.slice(0, 10);
             if (daysMap[dateStr]) {
                 daysMap[dateStr].orbs += h.orbs || 0;
@@ -253,6 +363,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
             days: Object.values(daysMap),
             maxDailyOrbs,
             promoCodeCount,
+            nitroBonusOrbs,
             totalTimeSaved: formatETA(totalTimeSavedSec),
             breakdown: {
                 videoPct: Math.round((videoCount / totalCategoryQuests) * 100),
@@ -267,8 +378,15 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
     const ModalContentCmp = ModalContent as any;
     const theme = ThemeStore?.theme || "dark";
 
+    const platformCounts: Record<string, number> = {};
+    for (const h of userStats?.history || []) {
+        const platform = getVaultPlatform(h);
+        if (platform) platformCounts[platform] = (platformCounts[platform] ?? 0) + 1;
+    }
+
     const vaultList = (userStats?.history || []).filter(h => {
         if (!h.code && h.rewardName === "Unknown Reward") return false;
+        if (platformFilter && getVaultPlatform(h) !== platformFilter) return false;
         if (vaultFilter === "unused") return h.code && !h.codeUsed;
         if (vaultFilter === "used") return h.code && h.codeUsed;
         return true;
@@ -314,44 +432,25 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                     {AppState.nextHeartbeatTime &&
                                         AppState.nextHeartbeatTime > now &&
                                         workerStatus === "running" && (
-                                            <span style={{ fontSize: "11px", opacity: 0.8, textTransform: "none", color: "var(--text-muted, #949ba4)" }}>
+                                            <span className="vc-quest-hero-ping">
                                                 (Ping in {Math.ceil((AppState.nextHeartbeatTime - now) / 1000)}s)
                                             </span>
                                         )}
                                     {totalETA > 0 && (
                                         <span className="vc-quest-hero-eta-pill">
-                                            ⏱️ Queue ETA: ~{formatETA(totalETA)}
+                                            <Icon name="clock" size={12} /> Queue ETA: ~{formatETA(totalETA)}
                                         </span>
                                     )}
                                 </div>
-                                <h2 className="vc-quest-hero-title">
-                                    {currentQuest
-                                        ? getQuestName(currentQuest)
-                                        : "System Ready"}
-                                </h2>
-                                <p className="vc-quest-hero-subtitle">
-                                    {currentInfo
-                                        ? currentInfo.name
-                                        : "No active quest is currently running."}
-                                </p>
+                                <h2 className="vc-quest-hero-title">{hero.title}</h2>
+                                <p className="vc-quest-hero-subtitle">{hero.subtitle}</p>
+                                {isPaused && autoPauseReason && (
+                                    <p className="vc-quest-hero-notice">
+                                        Waiting: {autoPauseReason}. Resumes automatically.
+                                    </p>
+                                )}
                             </div>
                             <div className="vc-quest-hero-controls">
-                                {activeWorker &&
-                                    (isPaused ? (
-                                        <ButtonCompat
-                                            color={ButtonCompat.Colors.GREEN}
-                                            onClick={resumeWorker}
-                                        >
-                                            ▶ Resume
-                                        </ButtonCompat>
-                                    ) : (
-                                        <ButtonCompat
-                                            color={ButtonCompat.Colors.PRIMARY}
-                                            onClick={pauseWorker}
-                                        >
-                                            ⏸ Pause
-                                        </ButtonCompat>
-                                    ))}
                                 {activeWorker && currentQuest && (
                                     <ButtonCompat
                                         color={ButtonCompat.Colors.RED}
@@ -360,19 +459,9 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                             refresh();
                                         }}
                                     >
-                                        ⏭ Skip
+                                        <Icon name="skip" /> Skip
                                     </ButtonCompat>
                                 )}
-                                {isRunning &&
-                                    !activeWorker &&
-                                    queue.length > 0 && (
-                                        <ButtonCompat
-                                            color={ButtonCompat.Colors.BRAND}
-                                            onClick={() => runWorker()}
-                                        >
-                                            ↻ Start
-                                        </ButtonCompat>
-                                    )}
                             </div>
                         </div>
 
@@ -394,43 +483,22 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                     </div>
 
                     {/* Navigation Tabs */}
-                    <div className="vc-quest-tab-container">
-                        <div
-                            className={`vc-quest-tab ${activeTab === "quests" ? "active" : ""}`}
-                            onClick={() => setActiveTab("quests")}
-                        >
-                            Quests
-                        </div>
-                        <div
-                            className={`vc-quest-tab ${activeTab === "vault" ? "active" : ""}`}
-                            onClick={() => setActiveTab("vault")}
-                        >
-                            🎁 Reward Vault
-                            {analytics && analytics.promoCodeCount > 0 && (
-                                <span className="vc-quest-tab-badge">{analytics.promoCodeCount}</span>
-                            )}
-                        </div>
-                        <div
-                            className={`vc-quest-tab ${activeTab === "stats" ? "active" : ""}`}
-                            onClick={() => setActiveTab("stats")}
-                        >
-                            📊 Analytics & Stats
-                        </div>
-                        <div
-                            className={`vc-quest-tab ${activeTab === "settings" ? "active" : ""}`}
-                            onClick={() => setActiveTab("settings")}
-                        >
-                            ⚙️ Settings
-                        </div>
-                        {settings.store.debugMode && (
-                            <div
-                                className={`vc-quest-tab ${activeTab === "debug" ? "active" : ""}`}
-                                onClick={() => setActiveTab("debug")}
-                                style={{ color: activeTab === "debug" ? "#f38ba8" : undefined }}
+                    <div className="vc-quest-tab-container" role="tablist">
+                        {TABS.filter(t => t.id !== "debug" || settings.store.debugMode).map(t => (
+                            <button
+                                key={t.id}
+                                role="tab"
+                                aria-selected={activeTab === t.id}
+                                className={`vc-quest-tab ${activeTab === t.id ? "active" : ""}`}
+                                onClick={() => setActiveTab(t.id)}
                             >
-                                🐛 Debug
-                            </div>
-                        )}
+                                {t.icon && <Icon name={t.icon} size={15} />}
+                                {t.label}
+                                {t.id === "vault" && analytics && analytics.promoCodeCount > 0 && (
+                                    <span className="vc-quest-tab-badge">{analytics.promoCodeCount}</span>
+                                )}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Dynamic Scrollable Tab Body */}
@@ -440,28 +508,8 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                         <>
                             {/* Action Bar */}
                             <div className="vc-quest-action-bar">
-                                <ButtonCompat
-                                    color={isCurrentlyRateLimited() ? ButtonCompat.Colors.PRIMARY : ButtonCompat.Colors.BRAND}
-                                    onClick={() => enrollAll().then(refresh)}
-                                    className="vc-quest-btn-glow"
-                                    disabled={unenrolledQuests.length === 0 || isCurrentlyRateLimited()}
-                                    title={isCurrentlyRateLimited() ? `Discord enrollment rate limit active. Please wait ~${Math.ceil(getRemainingRateLimitSec() / 60)}m (${getRemainingRateLimitSec()}s).` : undefined}
-                                >
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                        <path d="M12 5v14M5 12h14" />
-                                    </svg>
-                                    {isCurrentlyRateLimited() ? `Rate Limited (~${Math.ceil(getRemainingRateLimitSec() / 60)}m)` : "Enroll All"}
-                                </ButtonCompat>
-                                <ButtonCompat
-                                    color={ButtonCompat.Colors.GREEN}
-                                    onClick={() => runWorker()}
-                                    disabled={activeWorker || queue.length === 0}
-                                >
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                        <polygon points="5 3 19 12 5 21 5 3" />
-                                    </svg>
-                                    Start
-                                </ButtonCompat>
+                                {renderPrimaryAction()}
+                                {showSecondaryEnroll && renderEnrollButton(false)}
                                 <ButtonCompat
                                     color={ButtonCompat.Colors.PRIMARY}
                                     look={ButtonCompat.Looks.LINK}
@@ -494,27 +542,9 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                         onClick={openRegionPickerModal}
                                         title="Select ExpressVPN target countries/regions to scan"
                                     >
-                                        🗺️ Regions
+                                        <Icon name="map" size={18} /> Regions
                                     </ButtonCompat>
                                 )}
-                                <ButtonCompat
-                                    color={ButtonCompat.Colors.PRIMARY}
-                                    look={ButtonCompat.Looks.LINK}
-                                    onClick={() => {
-                                        if (isOutdated) applyUpdate();
-                                        else {
-                                            checkForUpdates().then((outdated: boolean) => {
-                                                if (!outdated) showToast({ text: "You are on the latest version!", variant: "success" });
-                                                else applyUpdate();
-                                            });
-                                        }
-                                    }}
-                                >
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                        <path d="M4 11a8.1 8.1 0 0 1 16 0M4 11v-4M4 11h4M20 13a8.1 8.1 0 0 1-16 0M20 13v4M20 13h-4" />
-                                    </svg>
-                                    Updates
-                                </ButtonCompat>
                             </div>
 
                             {/* Search and Category Filter Toolbar */}
@@ -546,25 +576,25 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                         className={`vc-quest-chip ${filterCategory === "video" ? "active" : ""}`}
                                         onClick={() => setFilterCategory("video")}
                                     >
-                                        🎬 Video
+                                        Video
                                     </button>
                                     <button
                                         className={`vc-quest-chip ${filterCategory === "activity" ? "active" : ""}`}
                                         onClick={() => setFilterCategory("activity")}
                                     >
-                                        🎮 Games / Stream
+                                        Games / Stream
                                     </button>
                                     <button
                                         className={`vc-quest-chip ${filterCategory === "expiring" ? "active" : ""}`}
                                         onClick={() => setFilterCategory("expiring")}
                                     >
-                                        ⏳ Expiring
+                                        Expiring
                                     </button>
                                     <button
                                         className={`vc-quest-chip ${filterCategory === "orbs" ? "active" : ""}`}
                                         onClick={() => setFilterCategory("orbs")}
                                     >
-                                        🔮 Orbs
+                                        Orbs
                                     </button>
                                 </div>
                             </div>
@@ -581,19 +611,25 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                     <div className="vc-quest-list">
                                         {filteredUnenrolled.length === 0 ? (
                                             <div className="vc-quest-empty-state">
-                                                <span>No unenrolled quests found.</span>
+                                                <span>
+                                                    {allQuests.length === 0
+                                                        ? "Discord hasn't loaded any quests. In regions where Discord is restricted, connect a VPN and reload with Ctrl+R."
+                                                        : "No unenrolled quests found."}
+                                                </span>
                                             </div>
                                         ) : (
                                             filteredUnenrolled.map(q => (
-                                                <div
+                                                <QuestListItem
                                                     key={q.id}
-                                                    className="vc-quest-list-item"
-                                                    style={{ cursor: "pointer" }}
-                                                    onClick={() => enrollQuest(q).then(refresh)}
-                                                >
-                                                    <span className="vc-quest-list-item-name">{getQuestName(q)}</span>
-                                                    <span className="vc-quest-list-item-type">Enroll</span>
-                                                </div>
+                                                    quest={q}
+                                                    isActive={false}
+                                                    action={{
+                                                        label: "Enroll",
+                                                        busyLabel: "Enrolling…",
+                                                        primary: true,
+                                                        onClick: () => enrollQuest(q).then(refresh)
+                                                    }}
+                                                />
                                             ))
                                         )}
                                     </div>
@@ -653,17 +689,17 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                             </div>
                                         ) : (
                                             filteredUnclaimed.map(q => (
-                                                <div
+                                                <QuestListItem
                                                     key={q.id}
-                                                    className="vc-quest-list-item claimable"
-                                                    style={{ borderColor: "var(--brand-experiment)", cursor: "pointer" }}
-                                                    onClick={() => claimQuestReward(q).then(refresh)}
-                                                >
-                                                    <span className="vc-quest-list-item-name">🎁 {getQuestName(q)}</span>
-                                                    <span className="vc-quest-list-item-type" style={{ background: "var(--brand-experiment)", color: "#fff" }}>
-                                                        Claim Reward
-                                                    </span>
-                                                </div>
+                                                    quest={q}
+                                                    isActive={false}
+                                                    action={{
+                                                        label: "Claim reward",
+                                                        busyLabel: "Claiming…",
+                                                        primary: true,
+                                                        onClick: () => claimQuestReward(q).then(refresh)
+                                                    }}
+                                                />
                                             ))
                                         )}
                                     </div>
@@ -687,14 +723,24 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                         className={`vc-quest-chip ${vaultFilter === "unused" ? "active" : ""}`}
                                         onClick={() => setVaultFilter("unused")}
                                     >
-                                        ✨ Available Codes
+                                        Available Codes
                                     </button>
                                     <button
                                         className={`vc-quest-chip ${vaultFilter === "used" ? "active" : ""}`}
                                         onClick={() => setVaultFilter("used")}
                                     >
-                                        ✓ Used Codes
+                                        Used Codes
                                     </button>
+                                    {Object.keys(platformCounts).length > 0 && <span className="vc-quest-chip-divider" />}
+                                    {Object.entries(platformCounts).map(([platform, count]) => (
+                                        <button
+                                            key={platform}
+                                            className={`vc-quest-chip ${platformFilter === platform ? "active" : ""}`}
+                                            onClick={() => setPlatformFilter(f => f === platform ? null : platform)}
+                                        >
+                                            {platform} ({count})
+                                        </button>
+                                    ))}
                                 </div>
                                 <div style={{ display: "flex", gap: "8px" }}>
                                     <ButtonCompat
@@ -722,26 +768,17 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                                     {h.expiresAt && (() => {
                                                         const remainingMs = new Date(h.expiresAt).getTime() - Date.now();
                                                         if (remainingMs <= 0) {
-                                                            return <span className="vc-quest-badge-expired" style={{ background: "rgba(237, 66, 69, 0.2)", color: "#f23f43", padding: "2px 6px", borderRadius: "4px", fontSize: "11px", fontWeight: 600 }}>⛔ Expired</span>;
+                                                            return <span className="vc-quest-badge danger">Expired</span>;
                                                         }
                                                         const days = Math.floor(remainingMs / (1000 * 60 * 60 * 24));
                                                         const hours = Math.floor((remainingMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
                                                         const label = days > 0 ? `${days}d left` : `${hours}h left`;
-                                                        const isUrgent = days <= 3;
                                                         return (
                                                             <span
-                                                                className="vc-quest-badge-expiry"
-                                                                style={{
-                                                                    background: isUrgent ? "rgba(237, 66, 69, 0.2)" : "rgba(240, 178, 50, 0.2)",
-                                                                    color: isUrgent ? "#f23f43" : "#f0b232",
-                                                                    padding: "2px 6px",
-                                                                    borderRadius: "4px",
-                                                                    fontSize: "11px",
-                                                                    fontWeight: 600
-                                                                }}
+                                                                className={`vc-quest-badge ${days <= 3 ? "danger" : "warning"}`}
                                                                 title={`Expires: ${new Date(h.expiresAt).toLocaleString()}`}
                                                             >
-                                                                ⏳ {label}
+                                                                {label}
                                                             </span>
                                                         );
                                                     })()}
@@ -754,7 +791,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                                             {h.orbs} Orbs
                                                         </span>
                                                     ) : (
-                                                        <span>🎁 {h.rewardName}</span>
+                                                        <span className="vc-quest-inline-icon"><Icon name="gift" size={14} /> {h.rewardName}</span>
                                                     )}
                                                     <span style={{ opacity: 0.6 }}>• {new Date(h.date).toLocaleDateString()}</span>
                                                 </div>
@@ -771,7 +808,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                                         size={ButtonCompat.Sizes.SMALL}
                                                         onClick={() => copyCode(h.code!)}
                                                     >
-                                                        📋 Copy
+                                                        <Icon name="copy" size={14} /> Copy
                                                     </ButtonCompat>
                                                 )}
                                                 {h.code && (() => {
@@ -784,7 +821,7 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                                             onClick={() => handleQuickRedeem(h.code!, h.name, h.rewardName)}
                                                             title={`Copy code & open ${redeem.platform} redemption page`}
                                                         >
-                                                            🚀 {redeem.label}
+                                                            <Icon name="external" size={14} /> {redeem.label}
                                                         </ButtonCompat>
                                                     );
                                                 })()}
@@ -819,23 +856,28 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                                 <video src={ORB_ICON_URL} autoPlay loop muted playsInline width="30" height="30" style={{ pointerEvents: "none" }} />
                                                 {userStats.totalOrbs.toLocaleString()}
                                             </div>
+                                            {analytics.nitroBonusOrbs > 0 && (
+                                                <span className="vc-quest-stat-sub">
+                                                    incl. {analytics.nitroBonusOrbs.toLocaleString()} Nitro bonus
+                                                </span>
+                                            )}
                                         </div>
                                         <div className="vc-quest-stat-card">
                                             <span className="vc-quest-stat-label">Completed Quests</span>
-                                            <div className="vc-quest-stat-val" style={{ color: "#23a559" }}>
-                                                ✓ {userStats.totalQuests.toLocaleString()}
+                                            <div className="vc-quest-stat-val positive">
+                                                <Icon name="check" size={24} /> {userStats.totalQuests.toLocaleString()}
                                             </div>
                                         </div>
                                         <div className="vc-quest-stat-card">
                                             <span className="vc-quest-stat-label">Claimed Codes</span>
-                                            <div className="vc-quest-stat-val" style={{ color: "#5865F2" }}>
-                                                🎁 {analytics.promoCodeCount}
+                                            <div className="vc-quest-stat-val brand">
+                                                <Icon name="gift" size={24} /> {analytics.promoCodeCount}
                                             </div>
                                         </div>
                                         <div className="vc-quest-stat-card">
                                             <span className="vc-quest-stat-label">Est. Time Saved</span>
-                                            <div className="vc-quest-stat-val" style={{ color: "#f0b232" }}>
-                                                ⏱️ {analytics.totalTimeSaved}
+                                            <div className="vc-quest-stat-val warning">
+                                                <Icon name="clock" size={24} /> {analytics.totalTimeSaved}
                                             </div>
                                         </div>
                                     </div>
@@ -866,16 +908,16 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
                                     <div className="vc-quest-panel" style={{ padding: "16px" }}>
                                         <h4 className="vc-quest-chart-title">Completed Quests Breakdown</h4>
                                         <div className="vc-quest-breakdown-bar">
-                                            <div style={{ width: `${analytics.breakdown.videoPct}%`, background: "#5865F2" }} title={`Video: ${analytics.breakdown.videoPct}%`} />
-                                            <div style={{ width: `${analytics.breakdown.gamePct}%`, background: "#57F287" }} title={`Desktop Game: ${analytics.breakdown.gamePct}%`} />
-                                            <div style={{ width: `${analytics.breakdown.streamPct}%`, background: "#EB459E" }} title={`Stream: ${analytics.breakdown.streamPct}%`} />
-                                            <div style={{ width: `${analytics.breakdown.activityPct}%`, background: "#FEE75C" }} title={`Activity: ${analytics.breakdown.activityPct}%`} />
+                                            <div className="vc-quest-cat-video" style={{ width: `${analytics.breakdown.videoPct}%` }} title={`Video: ${analytics.breakdown.videoPct}%`} />
+                                            <div className="vc-quest-cat-game" style={{ width: `${analytics.breakdown.gamePct}%` }} title={`Desktop Game: ${analytics.breakdown.gamePct}%`} />
+                                            <div className="vc-quest-cat-stream" style={{ width: `${analytics.breakdown.streamPct}%` }} title={`Stream: ${analytics.breakdown.streamPct}%`} />
+                                            <div className="vc-quest-cat-activity" style={{ width: `${analytics.breakdown.activityPct}%` }} title={`Activity: ${analytics.breakdown.activityPct}%`} />
                                         </div>
                                         <div className="vc-quest-breakdown-legend">
-                                            <span><span className="dot" style={{ background: "#5865F2" }} /> Video ({analytics.breakdown.videoPct}%)</span>
-                                            <span><span className="dot" style={{ background: "#57F287" }} /> Games ({analytics.breakdown.gamePct}%)</span>
-                                            <span><span className="dot" style={{ background: "#EB459E" }} /> Stream ({analytics.breakdown.streamPct}%)</span>
-                                            <span><span className="dot" style={{ background: "#FEE75C" }} /> Activity ({analytics.breakdown.activityPct}%)</span>
+                                            <span><span className="dot vc-quest-cat-video" /> Video ({analytics.breakdown.videoPct}%)</span>
+                                            <span><span className="dot vc-quest-cat-game" /> Games ({analytics.breakdown.gamePct}%)</span>
+                                            <span><span className="dot vc-quest-cat-stream" /> Stream ({analytics.breakdown.streamPct}%)</span>
+                                            <span><span className="dot vc-quest-cat-activity" /> Activity ({analytics.breakdown.activityPct}%)</span>
                                         </div>
                                     </div>
 
@@ -956,5 +998,6 @@ export function QuestManagerModal({ props }: QuestManagerModalProps) {
 }
 
 export function openQuestManagerModal() {
+    clearLastFailure();
     openModal(modalProps => <QuestManagerModal props={modalProps} />);
 }
