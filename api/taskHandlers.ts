@@ -40,7 +40,7 @@ function stallError() {
 }
 
 export async function watchVideo(quest: Quest, taskInfo: QuestTaskInfo): Promise<void> {
-    const baseSpeed = Math.max(1, settings.store.videoSpeed);
+    const baseInterval = Math.min(60, Math.max(5, settings.store.videoPingIntervalSec ?? 10));
     const randomize = settings.store.randomizeProgress;
     let current = taskInfo.progress;
     const questName = getQuestName(quest);
@@ -49,20 +49,11 @@ export async function watchVideo(quest: Quest, taskInfo: QuestTaskInfo): Promise
     while (current < taskInfo.target && isRunning && !AppState.skipRequested) {
         await AppState.pauseManager.waitIfPaused();
 
-        let speed = baseSpeed;
-        if (randomize) {
-            // 8% chance to simulate a short 1-2.5s buffering/human pause
-            if (Math.random() < 0.08) {
-                await sleep(1000 + Math.random() * 1500);
-                await AppState.pauseManager.waitIfPaused();
-                if (AppState.skipRequested) break;
-            }
-            speed = Math.max(1, baseSpeed * (0.75 + Math.random() * 0.50));
-        }
-
-        const step = Math.min(speed, taskInfo.target - current);
-        // At most one request per second; wait longer while the server cap hasn't caught up with the next step.
-        const waitSec = Math.max(1, current + step - getMaxAllowedVideoProgress(quest));
+        const interval = randomize ? baseInterval * (0.75 + Math.random() * 0.5) : baseInterval;
+        // Real-time playback: each ping advances the video by the time waited since the previous one.
+        const step = Math.min(interval, taskInfo.target - current);
+        // Never run ahead of the server cap (time since enrollment + leeway).
+        const waitSec = Math.max(step, current + step - getMaxAllowedVideoProgress(quest));
 
         AppState.nextHeartbeatTime = Date.now() + waitSec * 1000;
         await sleep(waitSec * 1000);

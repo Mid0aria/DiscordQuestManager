@@ -24,11 +24,11 @@ export const settings = definePluginSettings({
             "Send notification when a new or incomplete quest is found.",
         default: true,
     },
-    videoSpeed: {
+    videoPingIntervalSec: {
         type: OptionType.SLIDER,
-        description: "Progress speed multiplier for video quests. Discord caps progress at the time since enrollment, so fresh enrollments run close to 1x.",
-        default: 7,
-        markers: [1, 2, 5, 7, 10, 15],
+        description: "Seconds between video progress pings. Videos play in real time; each ping reports the time watched since the previous one.",
+        default: 10,
+        markers: [5, 10, 15, 30, 60],
         stickToMarkers: false,
     },
     activityInterval: {
@@ -130,7 +130,7 @@ export const settings = definePluginSettings({
     randomizeProgress: {
         type: OptionType.BOOLEAN,
         description:
-            "Randomize heartbeat progress intervals and video speed slightly to appear more human.",
+            "Randomize heartbeat and video ping intervals slightly (±25%).",
         default: true,
     },
     stealthMode: {

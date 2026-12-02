@@ -408,15 +408,8 @@ export async function enroll(quest: Quest): Promise<boolean> {
 export function calculateQuestETA(quest: Quest): number {
     const info = getTaskInfo(quest);
     if (!info.name) return 0;
-    const remaining = Math.max(0, info.target - info.progress);
-    if (info.name.includes("VIDEO")) {
-        // Progress is limited both by the speed multiplier and by the server cap, which grows 1s per second.
-        const speed = Math.max(1, settings.store.videoSpeed || 7);
-        const speedLimited = Math.ceil(remaining / speed);
-        const capLimited = info.target - getMaxAllowedVideoProgress(quest);
-        return Math.max(speedLimited, capLimited);
-    }
-    return remaining;
+    // Videos play in real time and every other task is timed by Discord, so the remaining seconds are the ETA.
+    return Math.max(0, info.target - info.progress);
 }
 
 export function formatETA(seconds: number): string {

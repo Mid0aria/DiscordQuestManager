@@ -50,7 +50,7 @@ Everything is configurable in the plugin settings or the dashboard's Settings ta
 |---|---|---|
 | `enableVideoQuests` | on | |
 | `enableActivityQuests` | on | Game, stream and activity quests |
-| `videoSpeed` | 7× | Capped by Discord at the time since enrollment + 10 s |
+| `videoPingIntervalSec` | 10 s | Seconds between video progress pings; videos play in real time |
 | `activityInterval` | 20 s | Activity heartbeat interval |
 | `stallTimeoutMin` | 5 | Fail a quest with no progress for this long |
 | `randomizeProgress` | on | Small jitter in timings |

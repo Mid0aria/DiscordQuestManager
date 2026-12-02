@@ -61,11 +61,11 @@ export const SETTINGS_LAYOUT: SettingsSection[] = [
         ]
     },
     {
-        title: "Task Execution & Speed",
+        title: "Task Execution",
         subtitle: "Video progress and game session controls",
         icon: "gamepad",
         rows: [
-            { key: "videoSpeed", label: "Video Speed Multiplier", min: 1, max: 15, format: v => `${v}x`, accent: true },
+            { key: "videoPingIntervalSec", label: "Video Ping Interval", min: 5, max: 60, format: v => `Every ${v}s`, accent: true },
             { key: "activityInterval", label: "Activity Heartbeat Interval", min: 10, max: 60, step: 5, format: seconds },
             { key: "stallTimeoutMin", label: "Stall Timeout", min: 2, max: 30, format: v => `${v} min` },
             { key: "delayBetweenQuests", label: "Delay Between Quests", min: 0, max: 30, format: seconds },

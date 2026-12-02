@@ -31,15 +31,17 @@ function downloadFile(content: string, type: string, fileName: string) {
     URL.revokeObjectURL(url);
 }
 
-function ExpiryBadge({ expiresAt }: { expiresAt: string; }) {
+// The stored date is when the quest ends, not when the code expires (Discord doesn't expose that), so label it as such.
+function QuestEndBadge({ expiresAt }: { expiresAt: string; }) {
     const remainingMs = new Date(expiresAt).getTime() - Date.now();
-    if (remainingMs <= 0) return <span className="vc-quest-badge danger">Expired</span>;
+    const title = `Quest ends: ${new Date(expiresAt).toLocaleString()}`;
+    if (remainingMs <= 0) return <span className="vc-quest-badge danger" title={title}>Quest ended</span>;
 
     const days = Math.floor(remainingMs / DAY_MS);
     const hours = Math.floor((remainingMs % DAY_MS) / (60 * 60 * 1000));
     return (
-        <span className={`vc-quest-badge ${days <= 3 ? "danger" : "warning"}`} title={`Expires: ${new Date(expiresAt).toLocaleString()}`}>
-            {days > 0 ? `${days}d left` : `${hours}h left`}
+        <span className={`vc-quest-badge ${days <= 3 ? "danger" : "warning"}`} title={title}>
+            Quest ends in {days > 0 ? `${days}d` : `${hours}h`}
         </span>
     );
 }
@@ -151,7 +153,7 @@ export function VaultTab({ userStats, reloadStats, vaultFilter, setVaultFilter, 
                                 <div className="vc-quest-vault-card-main">
                                     <div className="vc-quest-vault-card-title">
                                         <span>{h.name}</span>
-                                        {h.expiresAt && <ExpiryBadge expiresAt={h.expiresAt} />}
+                                        {h.expiresAt && h.code && !h.codeUsed && <QuestEndBadge expiresAt={h.expiresAt} />}
                                         {h.codeUsed && <span className="vc-quest-badge-used">USED</span>}
                                     </div>
                                     <div className="vc-quest-vault-card-reward">
