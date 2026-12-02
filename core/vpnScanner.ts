@@ -24,12 +24,17 @@ export interface RegionScanSummary {
 export interface VpnScannerState {
     isScanning: boolean;
     currentRegion: string | null;
+    /** 1-based position of the region being scanned and the number of regions in this scan; 0 outside a VPN scan. */
+    regionIndex: number;
+    regionTotal: number;
     lastScanTime: number | null;
     lastResults: RegionScanSummary[];
 }
 
 let isScanning = false;
 let currentRegion: string | null = null;
+let regionIndex = 0;
+let regionTotal = 0;
 let lastScanTime: number | null = null;
 let lastResults: RegionScanSummary[] = [];
 let scanIntervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -39,12 +44,35 @@ export function getVpnScannerState(): VpnScannerState {
     return {
         isScanning,
         currentRegion,
+        regionIndex,
+        regionTotal,
         lastScanTime,
         lastResults
     };
 }
 
 const enrolledQuestIds = new Set<string>();
+
+// Set by cancelScan(); the region loop checks it between steps and during the cooldown, then restores the VPN.
+let cancelRequested = false;
+
+export const isScanCancelRequested = () => cancelRequested;
+
+/** Stops a running scan after its current step; the VPN is still restored or disconnected per settings. */
+export function cancelScan(): void {
+    if (!isScanning || cancelRequested) return;
+    cancelRequested = true;
+    log("⏹️ [Quest Scanner] Stopping scan after the current step...", "info", true);
+}
+
+async function sleepUnlessCancelled(ms: number): Promise<boolean> {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        if (cancelRequested) return false;
+        await sleep(Math.min(1000, end - Date.now()));
+    }
+    return !cancelRequested;
+}
 
 /**
  * Processes newly fetched quests from Discord /quests/@me:
@@ -156,13 +184,17 @@ async function scanVpnRegions(manual: boolean): Promise<{ found: number; enrolle
     const initialVpnState = vpnTest.state || "Disconnected";
     const initialVpnRegion = vpnTest.region || "";
 
-    for (const region of regions) {
+    regionTotal = regions.length;
+    for (const [i, region] of regions.entries()) {
+        regionIndex = i + 1;
+        if (cancelRequested) break;
         if (isCurrentlyRateLimited()) {
             log(`⚠️ [VPN Scanner] Aborting scan across remaining regions: Discord rate limit is active (${formatRateLimitRemaining()} remaining).`, "warn", true);
             break;
         }
 
         currentRegion = region;
+        notifyStateChange();
         log(`🌍 [VPN Scanner] Connecting to ExpressVPN region: '${region}'...`, "info");
         const regionSummary: RegionScanSummary = { region, found: 0, enrolled: 0 };
 
@@ -173,7 +205,7 @@ async function scanVpnRegions(manual: boolean): Promise<{ found: number; enrolle
 
             const cooldownSec = Math.max(2, settings.store.vpnCooldownSec ?? 10);
             debugLog(`[VPN Scanner] Waiting ${cooldownSec}s cooldown for IP propagation...`);
-            await sleep(cooldownSec * 1000);
+            if (!await sleepUnlessCancelled(cooldownSec * 1000)) break;
 
             debugLog(`[VPN Scanner] Querying Discord /quests/@me from region '${region}'...`);
             const regRes = await processDiscoveredQuests(await fetchQuestsFromDiscord(), region, true);
@@ -194,6 +226,11 @@ async function scanVpnRegions(manual: boolean): Promise<{ found: number; enrolle
             break;
         }
     }
+
+    currentRegion = "Restoring VPN";
+    regionIndex = 0;
+    regionTotal = 0;
+    notifyStateChange();
 
     if (settings.store.vpnDisconnectAfterScan) {
         const restoreTimeout = Math.max(10, settings.store.vpnConnectTimeoutSec ?? 25);
@@ -252,6 +289,7 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
     }
 
     isScanning = true;
+    cancelRequested = false;
     lastResults = [];
     notifyStateChange();
     let totalEnrolled = 0;
@@ -268,7 +306,7 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
             lastResults.push({ region: "Local Connection", found: localRes.found, enrolled: localRes.enrolled });
         }
 
-        if (settings.store.enableVpnScanner || options.vpnOnly) {
+        if ((settings.store.enableVpnScanner || options.vpnOnly) && !cancelRequested) {
             const vpnRes = await scanVpnRegions(manual);
             totalFound += vpnRes.found;
             totalEnrolled += vpnRes.enrolled;
@@ -281,7 +319,9 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
 
         lastScanTime = Date.now();
 
-        if (totalEnrolled > 0) {
+        if (cancelRequested) {
+            log(`⏹️ [Quest Scanner] Scan stopped. Enrolled in ${totalEnrolled} new quest(s) before stopping.`, "info", true);
+        } else if (totalEnrolled > 0) {
             log(`🎉 [Quest Scanner] Scan completed! Enrolled in ${totalEnrolled} new quest(s).`, "success", true);
             if (settings.store.autoStartOnNewQuests && !AppState.activeWorker && isRunning) {
                 log("🚀 [Quest Scanner] Automatically starting quest worker to complete quests...", "info");
@@ -309,7 +349,10 @@ export async function scanRegionsNow(options: { manual?: boolean; vpnOnly?: bool
             }
         }
         isScanning = false;
+        cancelRequested = false;
         currentRegion = null;
+        regionIndex = 0;
+        regionTotal = 0;
         notifyStateChange();
     }
 }

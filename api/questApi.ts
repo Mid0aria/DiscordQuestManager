@@ -150,18 +150,55 @@ export function getMaxAllowedVideoProgress(quest: Quest): number {
     return Math.max(0, elapsedSec) + VIDEO_PROGRESS_LEEWAY_SEC;
 }
 
-export function getTaskInfo(quest: Quest): QuestTaskInfo {
+function getTaskConfig(quest: Quest): any {
     const rawConfig = quest.config as any;
-    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
-    // The store replaces quest objects on every update, so references held elsewhere go stale.
+    return rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
+}
+
+// The store replaces quest objects on every update, so references held elsewhere go stale.
+function getFreshUserStatus(quest: Quest): any {
     const storeQuest = QuestsStore?.quests?.get(quest.id);
-    const rawStatus = storeQuest?.userStatus ?? quest.userStatus ?? quest.user_status;
+    return storeQuest?.userStatus ?? quest.userStatus ?? quest.user_status;
+}
+
+export function getTaskInfo(quest: Quest): QuestTaskInfo {
+    const config = getTaskConfig(quest);
+    const rawStatus = getFreshUserStatus(quest);
     const taskName = SUPPORTED_TASKS.find(t => config?.tasks?.[t] != null);
     return {
         name: taskName,
         target: (taskName && config?.tasks?.[taskName]?.target) || 0,
         progress: (taskName && rawStatus?.progress?.[taskName]?.value) || 0
     };
+}
+
+// Tasks whose progress is reported by the game itself, so the user has to play them in Discord.
+const MANUAL_TASKS = ["ACHIEVEMENT_IN_ACTIVITY"];
+
+export interface ManualTaskInfo {
+    name: string;
+    title?: string;
+    target: number;
+    progress: number;
+}
+
+/** Returns task info for quests that can only be completed by hand, or null for automatable or unknown quests. */
+export function getManualTaskInfo(quest: Quest): ManualTaskInfo | null {
+    if (getTaskInfo(quest).name) return null;
+    const config = getTaskConfig(quest);
+    const name = MANUAL_TASKS.find(t => config?.tasks?.[t] != null);
+    if (!name) return null;
+    const task = config.tasks[name];
+    return {
+        name,
+        title: task.messages?.taskDescription,
+        target: task.target || 0,
+        progress: getFreshUserStatus(quest)?.progress?.[name]?.value || 0
+    };
+}
+
+export function getManualQuests(): Quest[] {
+    return getAllQuests().filter(q => getManualTaskInfo(q) && !isQuestCompleted(q) && !isQuestExpired(q) && isQuestStarted(q));
 }
 
 const TASK_LABELS: Record<SupportedTask, string> = {
@@ -180,9 +217,7 @@ export function getTaskLabel(taskName: SupportedTask | undefined): string {
 }
 
 export function getTaskApplicationId(quest: Quest, taskName: SupportedTask): string | undefined {
-    const rawConfig = quest.config as any;
-    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
-    return config?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config?.application?.id;
+    return getTaskConfig(quest)?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config?.application?.id;
 }
 
 export function getQuestReward(quest: Quest): { name: string, orbs: number; } {

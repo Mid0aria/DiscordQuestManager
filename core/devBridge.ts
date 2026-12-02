@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { Flux, RestAPI } from "@webpack/common";
+
 import { calculateQuestETA, calculateTotalQueueETA, failedEnrollmentQuestIds, getAllQuests, normalizeQuest } from "../api/questApi";
 import { settings } from "../settings";
 import { Quest } from "../types";
@@ -11,7 +13,7 @@ import { Native } from "../utils/native";
 import { getUserStats } from "./db";
 import { AppState, debugLogs, getRemainingRateLimitSec, isCurrentlyRateLimited, isRunning, log } from "./state";
 import { QuestsStore } from "./stores";
-import { getVpnScannerState, scanRegionsNow } from "./vpnScanner";
+import { cancelScan, getVpnScannerState, isScanCancelRequested, scanRegionsNow } from "./vpnScanner";
 import { enrollQuest, findBlockingGate, getAutoPauseReason, initQueue, pauseWorker, resumeWorker, runWorker, skipCurrentQuest } from "./worker";
 
 export interface DevBridgeRequest {
@@ -129,6 +131,29 @@ const ROUTES = [
 ];
 
 const ok = (body: unknown): DevBridgeResponse => ({ status: 200, body });
+
+// Read-only views of what Discord itself has, to debug quests that never reach the plugin's store.
+async function routeDiscordInspect(target: string | undefined, query: Record<string, string>): Promise<DevBridgeResponse> {
+    switch (target) {
+        case "quests": {
+            const res = await RestAPI.get({ url: "/quests/@me" });
+            return ok(res.body);
+        }
+        case "stores": {
+            const pattern = new RegExp(query.match || "quest", "i");
+            const stores = (Flux.Store.getAll?.() ?? []).filter((s: any) => pattern.test(s.getName?.() ?? ""));
+            return ok(stores.map((s: any) => ({
+                name: s.getName(),
+                isPluginStore: s === QuestsStore,
+                fields: Object.fromEntries(Object.keys(s)
+                    .filter(k => typeof s[k] !== "function" && !k.startsWith("_dispatch"))
+                    .map(k => [k, s[k] instanceof Map || s[k] instanceof Set ? `${s[k].constructor.name}(${s[k].size})` : typeof s[k]])),
+                methods: Object.getOwnPropertyNames(Object.getPrototypeOf(s)).filter(k => k !== "constructor" && typeof s[k] === "function")
+            })));
+        }
+    }
+    return { status: 404, body: { error: "Use /discord/quests or /discord/stores?match=<regex>" } };
+}
 const notFound = (what: string): DevBridgeResponse => ({ status: 404, body: { error: `${what} not found` } });
 
 async function route({ method, path, query, body }: DevBridgeRequest): Promise<DevBridgeResponse> {
@@ -154,6 +179,8 @@ async function route({ method, path, query, body }: DevBridgeRequest): Promise<D
             }
             case "settings":
                 return ok(redactedSettings());
+            case "discord":
+                return routeDiscordInspect(parts[1], query);
             case "theme": {
                 // Resolves CSS variables where plugin UI renders, to check which Discord tokens exist.
                 const names = (query.vars || "").split(",").map(v => v.trim()).filter(Boolean);
@@ -175,6 +202,10 @@ async function route({ method, path, query, body }: DevBridgeRequest): Promise<D
     if (method === "POST" && parts[0] === "actions") {
         switch (parts[1]) {
             case "scan": {
+                if (parts[2] === "cancel") {
+                    cancelScan();
+                    return ok({ scanning: getVpnScannerState().isScanning, cancelRequested: isScanCancelRequested() });
+                }
                 const scan = scanRegionsNow({ manual: true, vpnOnly: !!body?.vpnOnly });
                 return ok(query.wait === "1" ? await scan : { started: true });
             }

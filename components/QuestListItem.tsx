@@ -6,7 +6,7 @@
 
 import { React, useState } from "@webpack/common";
 
-import { calculateQuestETA, formatETA, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getTaskLabel } from "../api/questApi";
+import { calculateQuestETA, formatETA, getManualTaskInfo, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getTaskLabel } from "../api/questApi";
 import { ORB_ICON_URL, Quest } from "../types";
 
 const URGENT_EXPIRY_MS = 24 * 60 * 60 * 1000;
@@ -38,9 +38,11 @@ function formatTimeLeft(ms: number): string {
 
 export function QuestListItem({ quest, isActive, action, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown }: QuestListItemProps) {
     const [busy, setBusy] = useState(false);
-    const info = getTaskInfo(quest);
+    const manual = getManualTaskInfo(quest);
+    const info = manual ?? getTaskInfo(quest);
+    const taskLabel = manual ? "Manual · play in Discord" : getTaskLabel(getTaskInfo(quest).name);
     const reward = getQuestReward(quest);
-    const etaSec = calculateQuestETA(quest);
+    const etaSec = manual ? 0 : calculateQuestETA(quest);
     const showControls = onRemove || onMoveUp || onMoveDown;
 
     const expiresAt = new Date(getQuestExpiresAt(quest)).getTime();
@@ -62,7 +64,7 @@ export function QuestListItem({ quest, isActive, action, onRemove, onMoveUp, onM
             <div className="vc-quest-list-item-main">
                 <span className="vc-quest-list-item-name vc-quest-truncate">{getQuestName(quest)}</span>
                 <div className="vc-quest-list-item-meta">
-                    <span className="vc-quest-list-item-type">{getTaskLabel(info.name)}</span>
+                    <span className="vc-quest-list-item-type" title={manual?.title}>{taskLabel}</span>
                     <span className="vc-quest-list-item-reward">
                         <video src={ORB_ICON_URL} autoPlay loop muted playsInline width="14" height="14" style={{ pointerEvents: "none" }} />
                         {reward.orbs > 0 ? `${reward.orbs} Orbs` : reward.name}

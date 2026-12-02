@@ -74,6 +74,7 @@ export function HeroHeader() {
     const totalETA = calculateTotalQueueETA(queue, currentQuest);
     const autoPauseReason = getAutoPauseReason();
     const hero = getHeroText();
+    const scan = getVpnScannerState();
 
     return (
         <div className="vc-quest-hero">
@@ -97,6 +98,13 @@ export function HeroHeader() {
                     <p className="vc-quest-hero-subtitle">{hero.subtitle}</p>
                     {pauseManager.isPaused && autoPauseReason && (
                         <p className="vc-quest-hero-notice">Waiting: {autoPauseReason}. Resumes automatically.</p>
+                    )}
+                    {scan.isScanning && (
+                        <p className="vc-quest-hero-subtitle">
+                            <Icon name="globe" size={12} /> {scan.regionTotal > 0
+                                ? `VPN scan: country ${scan.regionIndex} of ${scan.regionTotal} · ${scan.currentRegion} · ${scan.regionTotal - scan.regionIndex} left`
+                                : `Scan: ${scan.currentRegion ?? "starting"}…`}
+                        </p>
                     )}
                 </div>
                 <div className="vc-quest-hero-controls">

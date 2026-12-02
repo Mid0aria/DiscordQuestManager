@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, showToast } from "@webpack/common";
+import { React } from "@webpack/common";
 
-import { claimQuestReward, getAllQuests, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getUnenrolledQuests } from "../../api/questApi";
+import { claimQuestReward, enroll, getAllQuests, getManualQuests, getQuestExpiresAt, getQuestName, getQuestReward, getTaskInfo, getUnenrolledQuests, isQuestEnrolled } from "../../api/questApi";
 import { AppState, getRemainingRateLimitSec, isCurrentlyRateLimited } from "../../core/state";
-import { getVpnScannerState, resetScannerLock, scanRegionsNow } from "../../core/vpnScanner";
+import { cancelScan, getVpnScannerState, isScanCancelRequested, scanRegionsNow } from "../../core/vpnScanner";
 import { enrollAll, enrollQuest, initQueue, pauseWorker, removeFromQueue, resumeWorker, runWorker, swapQueueItems } from "../../core/worker";
 import { settings } from "../../settings";
 import { Quest } from "../../types";
@@ -64,7 +64,8 @@ interface QuestsTabProps {
 
 export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter }: QuestsTabProps) {
     const { currentQuest, pauseManager, queue, activeWorker } = AppState;
-    const { isScanning: vpnScanning, currentRegion: vpnScanRegion } = getVpnScannerState();
+    const { isScanning: vpnScanning, currentRegion: vpnScanRegion, regionIndex, regionTotal } = getVpnScannerState();
+    const scanProgress = regionTotal > 0 ? `${regionIndex}/${regionTotal}` : null;
     const rateLimited = isCurrentlyRateLimited();
 
     const allQuests = getAllQuests();
@@ -75,11 +76,13 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter }: Qu
     const filteredUnenrolled = unenrolledQuests.filter(applyFilter);
     const filteredQueue = queue.filter(applyFilter);
     const filteredUnclaimed = unclaimedQuests.filter(applyFilter);
+    const filteredManual = getManualQuests().filter(applyFilter);
+
+    const stopping = vpnScanning && isScanCancelRequested();
 
     const handleVpnScan = async () => {
         if (vpnScanning) {
-            resetScannerLock();
-            showToast({ text: "Scan reset / cancelled", variant: "default" });
+            cancelScan();
             return;
         }
         await scanRegionsNow({ manual: true });
@@ -129,13 +132,18 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter }: Qu
                     color={vpnScanning ? ButtonCompat.Colors.RED : ButtonCompat.Colors.PRIMARY}
                     look={ButtonCompat.Looks.LINK}
                     onClick={handleVpnScan}
+                    disabled={stopping}
                     title={vpnScanning
-                        ? (vpnScanRegion ? `Scanning '${vpnScanRegion}' (Click to cancel/reset)` : "Scanning... (Click to cancel/reset)")
+                        ? (stopping ? "Stopping after the current step; the VPN is then restored." : `Scanning '${vpnScanRegion ?? "…"}'${scanProgress ? ` (country ${scanProgress})` : ""}. Click to stop.`)
                         : (settings.store.enableVpnScanner ? "Scan local connection and configured ExpressVPN regions for quests" : "Scan Discord for newly available quests")}
                 >
                     <Icon name="globe" size={18} />
-                    <span className="vc-quest-truncate" style={{ maxWidth: "140px" }}>
-                        {vpnScanning ? (vpnScanRegion ? `Stop: ${vpnScanRegion}` : "Stop Scan") : (settings.store.enableVpnScanner ? "Scan (VPN)" : "Scan Quests")}
+                    <span className="vc-quest-truncate" style={{ maxWidth: "180px" }}>
+                        {stopping
+                            ? "Stopping…"
+                            : vpnScanning
+                                ? ["Stop", scanProgress, vpnScanRegion].filter(Boolean).join(" · ")
+                                : (settings.store.enableVpnScanner ? "Scan (VPN)" : "Scan Quests")}
                     </span>
                 </ButtonCompat>
                 {settings.store.enableVpnScanner && (
@@ -204,6 +212,29 @@ export function QuestsTab({ searchQuery, setSearchQuery, filter, setFilter }: Qu
                         )}
                     </div>
                 </div>
+
+                {filteredManual.length > 0 && (
+                    <div className="vc-quest-panel">
+                        <h3 className="vc-quest-panel-title">
+                            <Icon name="gamepad" size={18} />
+                            Play Yourself <span className="vc-quest-count">{filteredManual.length}</span>
+                        </h3>
+                        <p className="vc-quest-activity-hint">
+                            Progress for these is reported by the game itself, so they can't be automated. Enroll here, then play the activity in Discord.
+                        </p>
+                        <div className="vc-quest-list">
+                            {filteredManual.map(q => (
+                                <QuestListItem
+                                    key={q.id}
+                                    quest={q}
+                                    isActive={false}
+                                    // Plain enroll: these must not enter the worker queue.
+                                    action={isQuestEnrolled(q) ? undefined : { label: "Enroll", busyLabel: "Enrolling…", onClick: () => enroll(q) }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 <div className="vc-quest-panel">
                     <h3 className="vc-quest-panel-title">
