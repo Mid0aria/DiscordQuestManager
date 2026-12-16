@@ -8,10 +8,10 @@ import { RestAPI } from "@webpack/common";
 
 import { addQuestToHistory } from "../core/db";
 import { withRetry } from "../core/http";
-import { debugLog, getRemainingRateLimitSec, isCurrentlyRateLimited, log, markRateLimited, sleep } from "../core/state";
+import { AppState, debugLog, formatRateLimitRemaining, isCurrentlyRateLimited, log, markRateLimited, sleep } from "../core/state";
 import { QuestActions, QuestsStore } from "../core/stores";
 import { settings } from "../settings";
-import { Quest, QuestTaskInfo, SUPPORTED_TASKS, SupportedTask } from "../types";
+import { NormalizedQuest, Quest, QuestTaskInfo, SUPPORTED_TASKS, SupportedTask } from "../types";
 
 export const failedEnrollmentQuestIds = new Set<string>();
 
@@ -36,7 +36,7 @@ export function getQuestExpiresAt(quest: Quest): string {
 }
 
 export function getQuestStartsAt(quest: Quest): string {
-    return quest.config?.startsAt ||
+    return (quest.config as any)?.startsAt ||
         (quest.config as any)?.starts_at ||
         (quest as any)?.startsAt ||
         (quest as any)?.starts_at ||
@@ -57,34 +57,113 @@ export function isQuestStarted(quest: Quest): boolean {
     return isNaN(time) || time <= Date.now();
 }
 
+export function getQuestEnrolledAt(quest: Quest): string | null {
+    const status = quest.userStatus ?? quest.user_status;
+    const storeStatus = QuestsStore?.quests?.get(quest.id)?.userStatus ?? (QuestsStore?.quests?.get(quest.id) as any)?.user_status;
+    return status?.enrolledAt ?? status?.enrolled_at ?? storeStatus?.enrolledAt ?? storeStatus?.enrolled_at ?? null;
+}
+
+export function isQuestEnrolled(quest: Quest): boolean {
+    return !!getQuestEnrolledAt(quest);
+}
+
+export function getQuestCompletedAt(quest: Quest): string | null {
+    const status = quest.userStatus ?? quest.user_status;
+    const storeStatus = QuestsStore?.quests?.get(quest.id)?.userStatus ?? (QuestsStore?.quests?.get(quest.id) as any)?.user_status;
+    return status?.completedAt ?? status?.completed_at ?? storeStatus?.completedAt ?? storeStatus?.completed_at ?? null;
+}
+
+export function isQuestCompleted(quest: Quest): boolean {
+    if (getQuestCompletedAt(quest)) return true;
+    const info = getTaskInfo(quest);
+    return info.target > 0 && info.progress >= info.target;
+}
+
+export function getQuestClaimedAt(quest: Quest): string | null {
+    const status = quest.userStatus ?? quest.user_status;
+    const storeStatus = QuestsStore?.quests?.get(quest.id)?.userStatus ?? (QuestsStore?.quests?.get(quest.id) as any)?.user_status;
+    return status?.claimedAt ?? status?.claimed_at ?? storeStatus?.claimedAt ?? storeStatus?.claimed_at ?? null;
+}
+
+export function isQuestClaimed(quest: Quest): boolean {
+    return !!getQuestClaimedAt(quest);
+}
+
+export function normalizeQuest(quest: Quest): NormalizedQuest {
+    const reward = getQuestReward(quest);
+    const expiresAt = getQuestExpiresAt(quest) || null;
+    const enrolledAt = getQuestEnrolledAt(quest);
+    const completedAt = getQuestCompletedAt(quest);
+    const claimedAt = getQuestClaimedAt(quest);
+    const taskInfo = getTaskInfo(quest);
+    const isTargeted = !!(quest.isTargeted ?? quest.is_targeted);
+    const trafficMetadata = quest.trafficMetadata ?? quest.traffic_metadata_sealed ?? null;
+    const configVersion = quest.config?.configVersion ?? quest.config?.config_version ?? (quest.config as any)?.configVersion ?? 2;
+
+    return {
+        id: quest.id,
+        name: getQuestName(quest),
+        gameTitle: quest.config?.messages?.gameTitle || quest.config?.messages?.game_title,
+        gamePublisher: quest.config?.messages?.gamePublisher || quest.config?.messages?.game_publisher,
+        rewardName: reward.name,
+        orbs: reward.orbs,
+        expiresAt,
+        isExpired: isQuestExpired(quest),
+        enrolledAt,
+        isEnrolled: !!enrolledAt,
+        completedAt,
+        isCompleted: isQuestCompleted(quest),
+        claimedAt,
+        isClaimed: !!claimedAt,
+        taskInfo,
+        configVersion,
+        isTargeted,
+        trafficMetadata,
+        raw: quest
+    };
+}
+
 export function isQuestValidForEnrollment(quest: Quest): boolean {
     if (!quest || !quest.id) return false;
     if (failedEnrollmentQuestIds.has(quest.id)) return false;
-
-    const status = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
-    const isCompleted = !!(status?.completedAt || status?.completed_at);
-    if (isCompleted) return false;
-
-    const isEnrolled = !!(status?.enrolledAt || status?.enrolled_at);
-    if (isEnrolled) return false;
-
+    if (isQuestCompleted(quest)) return false;
+    if (isQuestEnrolled(quest)) return false;
     if (isQuestExpired(quest)) return false;
     if (!isQuestStarted(quest)) return false;
 
-    const info = getTaskInfo(quest);
-    if (!info.name) return false;
+    return isTaskTypeEnabled(getTaskInfo(quest).name);
+}
 
+function isTaskTypeEnabled(taskName: SupportedTask | undefined): boolean {
+    if (!taskName) return false;
     const { store } = settings;
-    if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-    if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
+    if (taskName.includes("VIDEO")) return store.enableVideoQuests;
+    return store.enableActivityQuests;
+}
 
-    return true;
+// Discord rejects video progress that runs ahead of the time elapsed since enrollment by more than this.
+export const VIDEO_PROGRESS_LEEWAY_SEC = 10;
+
+export function getMaxAllowedVideoProgress(quest: Quest): number {
+    const enrolledAt = new Date(getQuestEnrolledAt(quest) ?? Date.now()).getTime();
+    const elapsedSec = Math.floor((Date.now() - (isNaN(enrolledAt) ? Date.now() : enrolledAt)) / 1000);
+    return Math.max(0, elapsedSec) + VIDEO_PROGRESS_LEEWAY_SEC;
+}
+
+function getTaskConfig(quest: Quest): any {
+    const rawConfig = quest.config as any;
+    return rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
+}
+
+// The store replaces quest objects on every update, so references held elsewhere go stale.
+function getFreshUserStatus(quest: Quest): any {
+    const storeQuest = QuestsStore?.quests?.get(quest.id);
+    return storeQuest?.userStatus ?? quest.userStatus ?? quest.user_status;
 }
 
 export function getTaskInfo(quest: Quest): QuestTaskInfo {
-    const rawConfig = quest.config as any;
-    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
-    const rawStatus = quest.userStatus ?? quest.user_status ?? (quest as any)?.user_status;
+    const config = getTaskConfig(quest);
+    const rawStatus = getFreshUserStatus(quest);
     const taskName = SUPPORTED_TASKS.find(t => config?.tasks?.[t] != null);
     return {
         name: taskName,
@@ -93,10 +172,52 @@ export function getTaskInfo(quest: Quest): QuestTaskInfo {
     };
 }
 
+// Tasks whose progress is reported by the game itself, so the user has to play them in Discord.
+const MANUAL_TASKS = ["ACHIEVEMENT_IN_ACTIVITY"];
+
+export interface ManualTaskInfo {
+    name: string;
+    title?: string;
+    target: number;
+    progress: number;
+}
+
+/** Returns task info for quests that can only be completed by hand, or null for automatable or unknown quests. */
+export function getManualTaskInfo(quest: Quest): ManualTaskInfo | null {
+    if (getTaskInfo(quest).name) return null;
+    const config = getTaskConfig(quest);
+    const name = MANUAL_TASKS.find(t => config?.tasks?.[t] != null);
+    if (!name) return null;
+    const task = config.tasks[name];
+    return {
+        name,
+        title: task.messages?.taskDescription,
+        target: task.target || 0,
+        progress: getFreshUserStatus(quest)?.progress?.[name]?.value || 0
+    };
+}
+
+export function getManualQuests(): Quest[] {
+    return getAllQuests().filter(q => getManualTaskInfo(q) && !isQuestCompleted(q) && !isQuestExpired(q) && isQuestStarted(q));
+}
+
+const TASK_LABELS: Record<SupportedTask, string> = {
+    WATCH_VIDEO: "Watch video",
+    WATCH_VIDEO_ON_MOBILE: "Watch video on mobile",
+    PLAY_ON_DESKTOP: "Play on desktop",
+    STREAM_ON_DESKTOP: "Stream on desktop",
+    PLAY_ACTIVITY: "Play an activity",
+    PLAY_ON_XBOX: "Play on Xbox",
+    PLAY_ON_PLAYSTATION: "Play on PlayStation",
+    PLAY_ON_MOBILE: "Play on mobile"
+};
+
+export function getTaskLabel(taskName: SupportedTask | undefined): string {
+    return taskName ? TASK_LABELS[taskName] : "Unsupported task";
+}
+
 export function getTaskApplicationId(quest: Quest, taskName: SupportedTask): string | undefined {
-    const rawConfig = quest.config as any;
-    const config = rawConfig?.taskConfig ?? rawConfig?.taskConfigV2 ?? rawConfig?.task_config_v2 ?? rawConfig?.task_config;
-    return config?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config?.application?.id;
+    return getTaskConfig(quest)?.tasks?.[taskName]?.applications?.[0]?.id ?? quest.config?.application?.id;
 }
 
 export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
@@ -154,72 +275,47 @@ export function getQuestReward(quest: Quest): { name: string, orbs: number; } {
 }
 
 export function sortQuests(quests: Quest[]): Quest[] {
-    const { store } = settings;
+    const isVideo = (q: Quest) => getTaskInfo(q).name?.includes("VIDEO") ? 1 : 0;
+    const expiryTime = (q: Quest) => {
+        const time = new Date(getQuestExpiresAt(q)).getTime();
+        return isNaN(time) ? Infinity : time;
+    };
+
     return quests.sort((a, b) => {
-        if (store.questSortOrder === "video_first") {
-            const isVidA = getTaskInfo(a).name?.includes("VIDEO") ? 1 : 0;
-            const isVidB = getTaskInfo(b).name?.includes("VIDEO") ? 1 : 0;
-            return isVidB - isVidA;
-        } else if (store.questSortOrder === "activity_first") {
-            const isActA = getTaskInfo(a).name?.includes("ACTIVITY") ? 1 : 0;
-            const isActB = getTaskInfo(b).name?.includes("ACTIVITY") ? 1 : 0;
-            return isActB - isActA;
-        } else {
-            return new Date(getQuestExpiresAt(a)).getTime() - new Date(getQuestExpiresAt(b)).getTime();
+        switch (settings.store.questSortOrder) {
+            case "video_first":
+                return isVideo(b) - isVideo(a);
+            case "activity_first":
+                return isVideo(a) - isVideo(b);
+            default: {
+                const diff = expiryTime(a) - expiryTime(b);
+                return isNaN(diff) ? 0 : diff;
+            }
         }
     });
 }
 
 export function buildQueue(): Quest[] {
-    if (!QuestsStore) return [];
-    const { store } = settings;
-    const quests = [...QuestsStore.quests.values()] as Quest[];
-    const filtered = quests
-        .filter(x => {
-            const status = x.userStatus ?? x.user_status ?? (x as any)?.user_status;
-            const enrolledAt = status?.enrolledAt ?? status?.enrolled_at;
-            const completedAt = status?.completedAt ?? status?.completed_at;
-            if (!enrolledAt || completedAt) return false;
-
-            if (isQuestExpired(x)) return false;
-
-            const info = getTaskInfo(x);
-            if (!info.name) return false;
-
-            if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-            if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
-
-            return true;
-        });
-    return sortQuests(filtered);
+    return sortQuests(getAllQuests().filter(x =>
+        x.id !== AppState.currentQuest?.id &&
+        isQuestEnrolled(x) &&
+        !isQuestCompleted(x) &&
+        !isQuestExpired(x) &&
+        isTaskTypeEnabled(getTaskInfo(x).name)
+    ));
 }
 
 export function getUnenrolledQuests(): Quest[] {
-    if (!QuestsStore) return [];
-    const { store } = settings;
-    const quests = [...QuestsStore.quests.values()] as Quest[];
-    return quests.filter(x => {
-        const status = x.userStatus ?? x.user_status ?? (x as any)?.user_status;
-        const enrolledAt = status?.enrolledAt ?? status?.enrolled_at;
-        const completedAt = status?.completedAt ?? status?.completed_at;
-        if (enrolledAt || completedAt) return false;
-
-        if (isQuestExpired(x)) return false;
-
-        const info = getTaskInfo(x);
-        if (!info.name) return false;
-
-        if (info.name.includes("VIDEO") && !store.enableVideoQuests) return false;
-        if ((info.name.includes("ACTIVITY") || info.name.includes("STREAM") || info.name.includes("PLAY")) && !store.enableActivityQuests) return false;
-
-        return true;
-    });
+    return getAllQuests().filter(isQuestValidForEnrollment);
 }
 
 export function getAllQuests(): Quest[] {
     if (!QuestsStore) return [];
     return [...QuestsStore.quests.values()] as Quest[];
 }
+
+let lastEnrollTimestamp = 0;
+const ENROLL_TIMEOUT_ERROR = "RestAPI timeout";
 
 export async function enroll(quest: Quest): Promise<boolean> {
     if (!quest?.id) return false;
@@ -229,10 +325,7 @@ export async function enroll(quest: Quest): Promise<boolean> {
     if (status?.enrolledAt || status?.enrolled_at || isStoreEnrolled) return true;
 
     if (isCurrentlyRateLimited()) {
-        const remaining = getRemainingRateLimitSec();
-        const mins = Math.ceil(remaining / 60);
-        const timeStr = remaining > 60 ? `~${mins}m (${remaining}s)` : `${remaining}s`;
-        debugLog(`[QuestManager] Skipping enroll for "${getQuestName(quest)}": Rate limit active (${timeStr} remaining)`);
+        debugLog(`[QuestManager] Skipping enroll for "${getQuestName(quest)}": Rate limit active (${formatRateLimitRemaining()} remaining)`);
         return false;
     }
     if (failedEnrollmentQuestIds.has(quest.id)) return false;
@@ -250,6 +343,17 @@ export async function enroll(quest: Quest): Promise<boolean> {
         return false;
     }
 
+    // Enforce configured delay between consecutive enrollments to prevent Discord 429 rate limits
+    const throttleSec = Math.max(1, settings.store.enrollThrottleSec ?? 3);
+    const now = Date.now();
+    const elapsed = now - lastEnrollTimestamp;
+    const requiredWaitMs = (throttleSec * 1000) - elapsed;
+    if (requiredWaitMs > 0 && lastEnrollTimestamp > 0) {
+        debugLog(`[QuestManager] Waiting ${Math.ceil(requiredWaitMs / 1000)}s delay before enrolling in "${questName}"...`);
+        await sleep(requiredWaitMs);
+    }
+    lastEnrollTimestamp = Date.now();
+
     try {
         await Promise.race([
             RestAPI.post({
@@ -261,7 +365,7 @@ export async function enroll(quest: Quest): Promise<boolean> {
                     traffic_metadata_sealed: quest.trafficMetadata ?? quest.traffic_metadata_sealed ?? null
                 }
             }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("RestAPI timeout")), 8000))
+            new Promise((_, reject) => setTimeout(() => reject(new Error(ENROLL_TIMEOUT_ERROR)), 8000))
         ]);
 
         if (QuestActions && typeof QuestActions.fetchQuests === "function") {
@@ -288,10 +392,11 @@ export async function enroll(quest: Quest): Promise<boolean> {
                     ? parseFloat(e.headers["retry-after"])
                     : 60;
             markRateLimited(retryAfterSec);
-            const remaining = getRemainingRateLimitSec();
-            const mins = Math.ceil(remaining / 60);
-            const timeStr = remaining > 60 ? `~${mins} min (${remaining}s)` : `${remaining}s`;
-            log(`⚠️ Rate limited on enrollment: Discord requires waiting ${timeStr}.`, "warn", true);
+            log(`⚠️ Rate limited on enrollment: Discord requires waiting ${formatRateLimitRemaining()}.`, "warn", true);
+        } else if (e?.message === ENROLL_TIMEOUT_ERROR) {
+            // The request may still succeed server-side, so don't blacklist the quest; refresh the store instead.
+            try { QuestActions?.fetchQuests?.(); } catch { }
+            log(`Enrollment timed out: ${questName}. Will retry on the next attempt.`, "warn", true);
         } else {
             failedEnrollmentQuestIds.add(quest.id);
             log(`Enrollment failed: ${questName}`, "error", true);
@@ -303,12 +408,8 @@ export async function enroll(quest: Quest): Promise<boolean> {
 export function calculateQuestETA(quest: Quest): number {
     const info = getTaskInfo(quest);
     if (!info.name) return 0;
-    const remaining = Math.max(0, info.target - info.progress);
-    if (info.name.includes("VIDEO")) {
-        const speed = Math.max(1, settings.store.videoSpeed || 7);
-        return Math.ceil(remaining / speed);
-    }
-    return remaining;
+    // Videos play in real time and every other task is timed by Discord, so the remaining seconds are the ETA.
+    return Math.max(0, info.target - info.progress);
 }
 
 export function formatETA(seconds: number): string {
@@ -356,13 +457,15 @@ export async function claimQuestReward(quest: Quest): Promise<{ success: boolean
         const reward = getQuestReward(quest);
         const taskInfo = getTaskInfo(quest);
         const questName = getQuestName(quest);
+        const expiresAt = getQuestExpiresAt(quest) || undefined;
         await addQuestToHistory(
             quest.id,
             questName,
             reward.name,
             reward.orbs,
             code,
-            taskInfo.name
+            taskInfo.name,
+            expiresAt
         );
 
         if (code) {

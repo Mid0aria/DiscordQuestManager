@@ -9,6 +9,8 @@ import { OptionType } from "@utils/types";
 import { React } from "@webpack/common";
 
 import { RegionPickerSettingsButton } from "./components/RegionPickerModal";
+import { syncDevBridge } from "./core/devBridge";
+import { restartQuestScanner } from "./core/vpnScanner";
 
 export const settings = definePluginSettings({
     autoStart: {
@@ -22,11 +24,11 @@ export const settings = definePluginSettings({
             "Send notification when a new or incomplete quest is found.",
         default: true,
     },
-    videoSpeed: {
+    videoPingIntervalSec: {
         type: OptionType.SLIDER,
-        description: "Progress speed multiplier for video quests.",
-        default: 7,
-        markers: [1, 2, 5, 7, 10, 15],
+        description: "Seconds between video progress pings. Videos play in real time; each ping reports the time watched since the previous one.",
+        default: 10,
+        markers: [5, 10, 15, 30, 60],
         stickToMarkers: false,
     },
     activityInterval: {
@@ -51,16 +53,30 @@ export const settings = definePluginSettings({
         description: "Automatically claim rewards when a quest is completed.",
         default: false,
     },
-    hideCompletedQuests: {
-        type: OptionType.BOOLEAN,
-        description: "Hide completed quests from the Quest Manager modal.",
-        default: false,
-    },
     playCompletionSound: {
         type: OptionType.BOOLEAN,
         description:
             "Play a celebratory chime sound when a quest is completed.",
         default: true,
+    },
+    soundTheme: {
+        type: OptionType.SELECT,
+        description: "Audio theme to play when a quest completes.",
+        default: "retro",
+        options: [
+            { label: "Retro 8-bit Fanfare", value: "retro" },
+            { label: "Crystal Chime", value: "chime" },
+            { label: "Modern Bubble Pop", value: "pop" },
+            { label: "Arcade Coin / 1-Up", value: "arcade" },
+            { label: "Mute", value: "mute" },
+        ],
+    },
+    soundVolume: {
+        type: OptionType.SLIDER,
+        description: "Volume percentage for completion sound effects.",
+        default: 80,
+        markers: [10, 25, 50, 75, 100],
+        stickToMarkers: false,
     },
     enableVideoQuests: {
         type: OptionType.BOOLEAN,
@@ -103,16 +119,56 @@ export const settings = definePluginSettings({
         markers: [0, 5, 10, 15, 30],
         stickToMarkers: true,
     },
+    stallTimeoutMin: {
+        type: OptionType.SLIDER,
+        description:
+            "Fail a quest when its progress hasn't moved for this many minutes (paused time doesn't count).",
+        default: 5,
+        markers: [2, 5, 10, 15, 30],
+        stickToMarkers: false,
+    },
     randomizeProgress: {
         type: OptionType.BOOLEAN,
         description:
-            "Randomize heartbeat progress intervals and video speed slightly to appear more human.",
+            "Randomize heartbeat and video ping intervals slightly (±25%).",
         default: true,
+    },
+    stealthMode: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Keep the spoofed game marked as focused by refreshing its last-focused time on every heartbeat.",
+        default: true,
+    },
+    enableScheduler: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Only process quests during specified hours of the day (e.g. 10:00 - 23:00).",
+        default: false,
+    },
+    scheduleStartHour: {
+        type: OptionType.SLIDER,
+        description: "Hour of the day to start processing quests (0-23).",
+        default: 10,
+        markers: [0, 6, 8, 10, 12, 14, 18],
+        stickToMarkers: false,
+    },
+    scheduleEndHour: {
+        type: OptionType.SLIDER,
+        description: "Hour of the day to pause processing quests (0-23).",
+        default: 23,
+        markers: [12, 16, 18, 20, 22, 23],
+        stickToMarkers: false,
+    },
+    runOnlyWhenOnline: {
+        type: OptionType.BOOLEAN,
+        description:
+            "Automatically pause quest processing if your Discord status is set to Invisible or Offline.",
+        default: false,
     },
     logLevel: {
         type: OptionType.SELECT,
-        description: "Control which notifications and logs are shown.",
-        default: "all",
+        description: "Control which notifications also pop up as toasts. Every notification is kept in the Activity tab.",
+        default: "completed_only",
         options: [
             { label: "All Messages", value: "all" },
             { label: "Completions Only", value: "completed_only" },
@@ -142,6 +198,11 @@ export const settings = definePluginSettings({
         markers: [40, 60, 75, 85, 100],
         stickToMarkers: false,
     },
+    overlayAutoHide: {
+        type: OptionType.BOOLEAN,
+        description: "Automatically hide the overlay widget when no quest is active or in queue.",
+        default: false,
+    },
     autoCheckUpdates: {
         type: OptionType.BOOLEAN,
         description:
@@ -165,6 +226,20 @@ export const settings = definePluginSettings({
         description:
             "Enable developer Debug Mode (adds a Debug tab in Quest Manager for inspecting raw API payloads, store states, and live logs).",
         default: false,
+        onChange: () => syncDevBridge(),
+    },
+    devBridgePort: {
+        type: OptionType.NUMBER,
+        description:
+            "Port of the local developer HTTP bridge (127.0.0.1 only, active while Debug Mode is on).",
+        default: 47821,
+        onChange: () => syncDevBridge(),
+    },
+    devBridgeToken: {
+        type: OptionType.STRING,
+        description: "Bearer token required by the developer HTTP bridge.",
+        default: "",
+        hidden: true,
     },
 
     // --- Core Automated Quest Scanner & Auto-Completion (VPN-independent) ---
@@ -173,6 +248,7 @@ export const settings = definePluginSettings({
         description:
             "Periodically check for newly released Discord quests in the background, auto-enroll, and auto-complete them.",
         default: true,
+        onChange: () => restartQuestScanner(true),
     },
     scanIntervalHours: {
         type: OptionType.SLIDER,
@@ -181,6 +257,7 @@ export const settings = definePluginSettings({
         default: 4,
         markers: [1, 2, 4, 6, 12, 24],
         stickToMarkers: true,
+        onChange: () => restartQuestScanner(false),
     },
     initialScanDelaySec: {
         type: OptionType.SLIDER,
@@ -195,7 +272,7 @@ export const settings = definePluginSettings({
         description:
             "Delay (seconds) between consecutive quest enrollments to prevent Discord 429 rate limits.",
         default: 3,
-        markers: [1, 2, 3, 5, 8, 12],
+        markers: [1, 2, 3, 5, 8, 10, 15, 20, 30],
         stickToMarkers: true,
     },
     autoEnrollNewQuests: {

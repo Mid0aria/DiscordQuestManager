@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { React, Tooltip, useEffect, useState } from "@webpack/common";
+import { React, Tooltip } from "@webpack/common";
 
 import { getQuestName } from "../api/questApi";
 import { AppState } from "../core/state";
+import { useQuestState } from "../core/useQuestState";
+import { getAutoPauseReason, getLastFailure } from "../core/worker";
 import { openQuestManagerModal } from "./QuestModal";
 
 export function QuestIcon({ size = 20 }: { size?: number; }) {
@@ -42,31 +44,27 @@ export function QuestIcon({ size = 20 }: { size?: number; }) {
     );
 }
 
+type BadgeState = "running" | "paused" | "error";
+
+function getBadge(): { state: BadgeState | null; tooltip: string; } {
+    const failure = getLastFailure();
+    if (failure) return { state: "error", tooltip: `Quest Manager (Failed: ${failure.questName} · ${failure.message})` };
+    if (!AppState.activeWorker) return { state: null, tooltip: "Quest Manager" };
+
+    const questName = AppState.currentQuest ? getQuestName(AppState.currentQuest) : null;
+    if (AppState.pauseManager.isPaused) {
+        const reason = getAutoPauseReason();
+        return { state: "paused", tooltip: `Quest Manager (Paused${reason ? `: ${reason}` : ""})` };
+    }
+    return { state: "running", tooltip: questName ? `Quest Manager (Active: ${questName})` : "Quest Manager (Running)" };
+}
+
 export function QuestHeaderButton() {
     const handleClick = () => openQuestManagerModal();
 
-    const getRunningTitle = () =>
-        AppState.currentQuest ? getQuestName(AppState.currentQuest) : undefined;
-
-    const [status, setStatus] = useState<{ active: boolean; title?: string }>({
-        active: AppState.activeWorker,
-        title: getRunningTitle()
-    });
-
-    useEffect(() => {
-        const timer = setInterval(() => {
-            const currentActive = AppState.activeWorker;
-            const currentTitle = getRunningTitle();
-            if (currentActive !== status.active || currentTitle !== status.title) {
-                setStatus({ active: currentActive, title: currentTitle });
-            }
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [status]);
-
-    const tooltipText = status.active && status.title
-        ? `Quest Manager (Active: ${status.title})`
-        : "Quest Manager";
+    useQuestState();
+    const badge = getBadge();
+    const tooltipText = badge.tooltip;
 
     return (
         <Tooltip text={tooltipText}>
@@ -86,7 +84,7 @@ export function QuestHeaderButton() {
                     aria-label={tooltipText}
                 >
                     <QuestIcon size={20} />
-                    {status.active && <span className="vc-quest-header-btn-badge" />}
+                    {badge.state && <span className={`vc-quest-header-btn-badge ${badge.state}`} />}
                 </div>
             )}
         </Tooltip>

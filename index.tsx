@@ -16,11 +16,14 @@ import { checkForUpdatesAndNotify } from "./api/updater";
 import { QuestHeaderButton } from "./components/QuestButton";
 import { openQuestManagerModal } from "./components/QuestModal";
 import { mountOverlay, unmountOverlay } from "./components/QuestOverlay";
+import { handleDevBridgeRequest, stopDevBridge, syncDevBridge } from "./core/devBridge";
 import { startExpiryWatcher, stopExpiryWatcher } from "./core/expiryWatcher";
 import { AppState, log, setRunning } from "./core/state";
 import { scanRegionsNow, startVpnScanner, stopVpnScanner } from "./core/vpnScanner";
 import { initQueue, stopAndCleanup } from "./core/worker";
 import { settings } from "./settings";
+
+let updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
 export default definePlugin({
     name: "QuestManager",
@@ -82,6 +85,8 @@ export default definePlugin({
         }
     },
 
+    handleDevBridgeRequest,
+
     async start() {
         this.isRunning = true;
         setRunning(true);
@@ -89,7 +94,7 @@ export default definePlugin({
         if (!this.isRunning) return;
 
         if (settings.store.autoCheckUpdates) {
-            setTimeout(() => checkForUpdatesAndNotify(), 10000);
+            updateCheckTimer = setTimeout(() => checkForUpdatesAndNotify(), 10000);
         }
 
         if (settings.store.autoStart) {
@@ -104,17 +109,21 @@ export default definePlugin({
             }
         }
 
-        log("QuestCompleter started successfully. 🚀", "success", true);
+        log("QuestManager started successfully. 🚀", "success", true);
 
         mountOverlay();
         startExpiryWatcher();
         startVpnScanner();
+        syncDevBridge();
     },
 
     isRunning: false,
 
     stop() {
         this.isRunning = false;
+        if (updateCheckTimer) clearTimeout(updateCheckTimer);
+        updateCheckTimer = null;
+        stopDevBridge();
         stopVpnScanner();
         stopAndCleanup();
         unmountOverlay();
