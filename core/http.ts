@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { log, sleep } from "./state";
+import { log, markRateLimited, sleep } from "./state";
 
 /**
  * Runs `fn`, retrying on HTTP 429 (rate limited) and 5xx (server error) responses
@@ -28,10 +28,12 @@ export async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promis
                     ? e.body.retry_after
                     : typeof e?.headers?.["retry-after"] === "string"
                         ? parseFloat(e.headers["retry-after"])
-                        : 1;
-                waitMs = Math.min(60000, Math.max(500, retryAfterSec * 1000));
+                        : Math.min(60, Math.pow(2, attempt) * 2);
+                markRateLimited(retryAfterSec);
+                waitMs = Math.min(60000, Math.max(1000, Math.round(retryAfterSec * 1000 * (0.9 + Math.random() * 0.25))));
                 log(`Rate limited (429), retrying in ${(waitMs / 1000).toFixed(1)}s... (${attempt}/${maxRetries})`, "warn");
             } else {
+                waitMs = Math.round(waitMs * (0.85 + Math.random() * 0.3));
                 log(`Discord server error (${e?.status}), retrying in ${(waitMs / 1000).toFixed(1)}s... (${attempt}/${maxRetries})`, "warn");
             }
 

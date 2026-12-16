@@ -1,15 +1,127 @@
+/*
+ * Discord's visual refresh removed the legacy color tokens this stylesheet was written against.
+ * Re-point them to their current equivalents inside plugin UI only, so the rest of the client is untouched.
+ */
+.vc-quest-modal-root,
+#vc-quest-overlay-container,
+.vc-quest-header-btn,
+.vc-quest-theme {
+    --text-normal: var(--text-default);
+    --header-primary: var(--text-strong);
+    --header-secondary: var(--text-subtle);
+    --interactive-normal: var(--interactive-text-default);
+    --interactive-hover: var(--interactive-text-hover);
+    --interactive-active: var(--interactive-text-active);
+    --background-primary: var(--background-base-low);
+    --background-secondary: var(--background-base-lower);
+    --background-tertiary: var(--background-base-lowest);
+    --background-floating: var(--background-surface-highest);
+    --background-modifier-accent: var(--border-subtle);
+    --background-modifier-hover: var(--background-mod-subtle);
+    --background-modifier-selected: var(--background-mod-normal);
+    --background-modifier-active: var(--background-mod-strong);
+    --brand-experiment: var(--brand-500);
+    --brand-experiment-500: var(--brand-500);
+    --info-positive-background: var(--status-positive);
+    --info-warning-background: var(--status-warning);
+    --focus-primary: var(--brand-500);
+    --text-warning: var(--text-feedback-warning);
+    --text-danger: var(--text-feedback-critical);
+    --text-positive: var(--text-feedback-positive);
+    color: var(--text-default);
+}
 
+/* Header Bar Button */
+.vc-quest-header-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    margin: 0 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--interactive-normal, #b5bac1);
+    position: relative;
+    user-select: none;
+    flex-shrink: 0;
+    transition:
+        color 0.15s ease,
+        background-color 0.15s ease,
+        transform 0.1s ease;
+}
+
+.vc-quest-header-btn:hover {
+    color: var(--interactive-hover, #dbdee1);
+    background-color: var(--background-modifier-hover, rgba(78, 80, 88, 0.16));
+}
+
+.vc-quest-header-btn:active {
+    color: var(--interactive-active, #ffffff);
+    background-color: var(--background-modifier-active, rgba(78, 80, 88, 0.24));
+    transform: scale(0.95);
+}
+
+.vc-quest-header-btn:focus-visible {
+    outline: 2px solid var(--brand-experiment, #5865f2);
+    outline-offset: 2px;
+}
+
+.vc-quest-header-btn-badge {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--status-positive, #23a55a);
+    box-shadow: 0 0 6px var(--status-positive, #23a55a);
+    animation: vc-quest-header-pulse 2s infinite ease-in-out;
+}
+
+.vc-quest-header-btn-badge.paused {
+    background-color: var(--status-warning, #f0b232);
+    box-shadow: none;
+    animation: none;
+}
+
+.vc-quest-header-btn-badge.error {
+    background-color: var(--status-danger, #f23f43);
+    box-shadow: 0 0 6px var(--status-danger, #f23f43);
+}
+
+@keyframes vc-quest-header-pulse {
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    50% {
+        transform: scale(1.3);
+        opacity: 0.7;
+    }
+}
+
+.vc-quest-modal-content {
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
 
 .vc-quest-dashboard {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 24px;
+    gap: 16px;
+    padding: 20px 20px 16px 20px;
     background: var(--background-primary);
     border-radius: 16px;
     border: 1px solid var(--background-modifier-accent);
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
     animation: vc-quest-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    max-height: 88vh;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 @keyframes vc-quest-fade-in {
@@ -34,6 +146,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    flex-shrink: 0;
 }
 
 .vc-quest-hero::before {
@@ -53,7 +166,16 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
     z-index: 1;
+}
+
+.vc-quest-hero-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .vc-quest-hero-badge {
@@ -87,9 +209,11 @@
     font-weight: 500;
 }
 
-.vc-quest-hero-controls {
-    display: flex;
-    gap: 10px;
+.vc-quest-hero-notice {
+    font-size: 13px;
+    color: var(--text-feedback-warning, #f0b232);
+    margin: 6px 0 0;
+    font-weight: 500;
 }
 
 .vc-quest-progress-container {
@@ -134,8 +258,7 @@
 
 .vc-quest-progress-pct {
     font-size: 14px;
-    color: var(--text-brand, #5865F2);
-
+    color: var(--text-brand, #5865f2);
 }
 
 .vc-quest-progress-container.vc-compact .vc-quest-progress-pct {
@@ -154,17 +277,15 @@
 
 .vc-quest-progress-container.vc-compact .vc-quest-progress-track {
     height: 8px;
-
 }
 
 .vc-quest-progress-fill {
     position: relative;
     height: 100%;
-    background: linear-gradient(90deg, #5865F2, #a1aeff);
+    background: linear-gradient(90deg, #5865f2, #a1aeff);
 
     border-radius: 8px;
     transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-
 }
 
 .vc-quest-progress-glow {
@@ -192,20 +313,25 @@
 
 .vc-quest-action-bar {
     display: flex;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
 }
 
 .vc-quest-action-bar > button {
-    flex: 1;
+    flex: 1 1 130px;
+    min-width: 110px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    font-size: 14px;
-    font-weight: 700;
-    padding: 12px 0;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 12px;
     border-radius: 8px;
     transition: all 0.2s ease;
+    white-space: nowrap;
+    box-sizing: border-box;
 }
 
 .vc-quest-action-bar > button:active {
@@ -275,13 +401,58 @@
     padding-right: 6px;
 }
 
-.vc-quest-list::-webkit-scrollbar {
-    width: 6px;
+/* Custom Discord-Themed Scrollbars */
+.vc-quest-tab-body,
+.vc-quest-list,
+.vc-quest-vault-list,
+.vc-quest-debug-log-list,
+.vc-quest-debug-json-pre,
+.vc-quest-region-list,
+.vc-quest-settings-container {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-auto-thumb, rgba(255, 255, 255, 0.2)) transparent;
 }
 
-.vc-quest-list::-webkit-scrollbar-thumb {
-    background-color: var(--background-tertiary);
-    border-radius: 3px;
+.vc-quest-tab-body::-webkit-scrollbar,
+.vc-quest-list::-webkit-scrollbar,
+.vc-quest-vault-list::-webkit-scrollbar,
+.vc-quest-debug-log-list::-webkit-scrollbar,
+.vc-quest-debug-json-pre::-webkit-scrollbar,
+.vc-quest-region-list::-webkit-scrollbar,
+.vc-quest-settings-container::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.vc-quest-tab-body::-webkit-scrollbar-track,
+.vc-quest-list::-webkit-scrollbar-track,
+.vc-quest-vault-list::-webkit-scrollbar-track,
+.vc-quest-debug-log-list::-webkit-scrollbar-track,
+.vc-quest-debug-json-pre::-webkit-scrollbar-track,
+.vc-quest-region-list::-webkit-scrollbar-track,
+.vc-quest-settings-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.vc-quest-tab-body::-webkit-scrollbar-thumb,
+.vc-quest-list::-webkit-scrollbar-thumb,
+.vc-quest-vault-list::-webkit-scrollbar-thumb,
+.vc-quest-debug-log-list::-webkit-scrollbar-thumb,
+.vc-quest-debug-json-pre::-webkit-scrollbar-thumb,
+.vc-quest-region-list::-webkit-scrollbar-thumb,
+.vc-quest-settings-container::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-auto-thumb, rgba(255, 255, 255, 0.2));
+    border-radius: 4px;
+}
+
+.vc-quest-tab-body::-webkit-scrollbar-thumb:hover,
+.vc-quest-list::-webkit-scrollbar-thumb:hover,
+.vc-quest-vault-list::-webkit-scrollbar-thumb:hover,
+.vc-quest-debug-log-list::-webkit-scrollbar-thumb:hover,
+.vc-quest-debug-json-pre::-webkit-scrollbar-thumb:hover,
+.vc-quest-region-list::-webkit-scrollbar-thumb:hover,
+.vc-quest-settings-container::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-auto-thumb-hover, rgba(255, 255, 255, 0.35));
 }
 
 .vc-quest-list-item {
@@ -334,6 +505,91 @@
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+}
+
+.vc-quest-list-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+}
+
+.vc-quest-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-quest-list-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-list-item-meta .vc-quest-list-item-type {
+    padding: 2px 6px;
+    font-size: 10px;
+}
+
+.vc-quest-list-item-reward {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.vc-quest-expiry-tag.urgent {
+    color: var(--text-feedback-warning, #f0b232);
+    font-weight: 600;
+}
+
+.vc-quest-row-progress {
+    height: 3px;
+    border-radius: 2px;
+    background: var(--background-modifier-accent);
+    overflow: hidden;
+}
+
+.vc-quest-row-progress > div {
+    height: 100%;
+    background: var(--brand-500, #5865f2);
+}
+
+.vc-quest-list-item-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    margin-left: 12px;
+}
+
+.vc-quest-row-action {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--text-normal);
+    background: var(--background-modifier-accent);
+    transition: filter 0.15s ease;
+}
+
+.vc-quest-row-action.primary {
+    color: var(--white, #fff);
+    background: var(--brand-500, #5865f2);
+}
+
+.vc-quest-row-action:hover:not(:disabled) {
+    filter: brightness(1.1);
+}
+
+.vc-quest-row-action:disabled {
+    cursor: default;
+    opacity: 0.6;
 }
 
 .vc-quest-item-controls {
@@ -511,7 +767,9 @@
     justify-content: center;
     padding: 2px;
     border-radius: 4px;
-    transition: color 0.15s ease, background 0.15s ease;
+    transition:
+        color 0.15s ease,
+        background 0.15s ease;
 }
 
 .vc-quest-overlay-header-btn:hover {
@@ -603,30 +861,130 @@
 
 .vc-quest-tab-container {
     display: flex;
-    gap: 24px;
-    padding: 0 24px;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--background-modifier-accent);
-    margin-top: 16px;
+    margin-top: 4px;
+    flex-shrink: 0;
+}
+
+.vc-quest-tab-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: calc(88vh - 210px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-right: 6px;
+    padding-bottom: 8px;
+    scroll-behavior: smooth;
 }
 
 .vc-quest-tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     padding: 12px 0;
     cursor: pointer;
+    background: none;
+    border: none;
     border-bottom: 2px solid transparent;
-    color: #b5bac1;
+    border-radius: 0;
+    font-family: inherit;
+    color: var(--interactive-normal, #b5bac1);
     font-weight: 500;
     font-size: 16px;
-    transition: all 0.2s ease;
+    transition:
+        color 0.2s ease,
+        border-color 0.2s ease;
 }
 
 .vc-quest-tab:hover {
-    color: #dbdee1;
+    color: var(--interactive-hover, #dbdee1);
+}
+
+.vc-quest-tab:focus-visible {
+    outline: 2px solid var(--focus-primary, #00a8fc);
+    outline-offset: 2px;
 }
 
 .vc-quest-tab.active {
-    border-bottom-color: #5865F2;
-    color: #ffffff;
+    border-bottom-color: var(--brand-500, #5865f2);
+    color: var(--interactive-active, #ffffff);
     font-weight: 600;
+}
+
+.vc-quest-icon {
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.vc-quest-inline-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.vc-quest-hero-ping {
+    font-size: 11px;
+    opacity: 0.8;
+    text-transform: none;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-badge {
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.vc-quest-badge.warning {
+    color: var(--text-feedback-warning, #f0b232);
+    background: color-mix(in srgb, var(--status-warning, #f0b232) 20%, transparent);
+}
+
+.vc-quest-badge.danger {
+    color: var(--text-feedback-critical, #f23f43);
+    background: color-mix(in srgb, var(--status-danger, #f23f43) 20%, transparent);
+}
+
+.vc-quest-stat-val.positive {
+    color: var(--text-feedback-positive, #23a559);
+}
+
+.vc-quest-stat-val.brand {
+    color: var(--brand-500, #5865f2);
+}
+
+.vc-quest-stat-val.warning {
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-modal-root {
+    --vc-quest-cat-video: #5865f2;
+    --vc-quest-cat-game: #57f287;
+    --vc-quest-cat-stream: #eb459e;
+    --vc-quest-cat-activity: #fee75c;
+}
+
+.vc-quest-cat-video {
+    background: var(--vc-quest-cat-video);
+}
+
+.vc-quest-cat-game {
+    background: var(--vc-quest-cat-game);
+}
+
+.vc-quest-cat-stream {
+    background: var(--vc-quest-cat-stream);
+}
+
+.vc-quest-cat-activity {
+    background: var(--vc-quest-cat-activity);
 }
 
 .vc-quest-tab-badge {
@@ -751,10 +1109,103 @@
     white-space: nowrap;
 }
 
-.vc-quest-pill-pct {
+.vc-quest-pill-ring {
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+}
+
+.vc-quest-pill-ring circle {
+    fill: none;
+    stroke-width: 2.5;
+}
+
+.vc-quest-pill-ring-track {
+    stroke: var(--background-modifier-accent);
+}
+
+.vc-quest-pill-ring-fill {
+    stroke: var(--brand-500, #5865f2);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.4s ease;
+}
+
+.vc-quest-overlay-notice {
+    padding: 0 12px;
+    font-size: 12px;
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-clickable {
+    cursor: pointer;
+}
+
+.vc-quest-activity-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-quest-activity-hint {
+    margin: 6px 0 12px;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-activity-item {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    background: var(--background-primary);
+    color: var(--text-normal);
+}
+
+.vc-quest-activity-item.unread {
+    background: color-mix(in srgb, var(--brand-500, #5865f2) 10%, var(--background-primary));
+}
+
+.vc-quest-activity-icon {
+    align-self: center;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-activity-item.success .vc-quest-activity-icon {
+    color: var(--text-feedback-positive, #23a559);
+}
+
+.vc-quest-activity-item.warn .vc-quest-activity-icon {
+    color: var(--text-feedback-warning, #f0b232);
+}
+
+.vc-quest-activity-item.error .vc-quest-activity-icon {
+    color: var(--text-feedback-critical, #f23f43);
+}
+
+.vc-quest-activity-msg {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.vc-quest-activity-time {
+    flex-shrink: 0;
     font-size: 11px;
-    font-weight: 800;
-    color: var(--brand-experiment-300, #a1aeff);
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-chip-divider {
+    width: 1px;
+    align-self: stretch;
+    margin: 0 4px;
+    background: var(--background-modifier-accent);
+}
+
+.vc-quest-stat-sub {
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
 }
 
 .vc-quest-pill-eta {
@@ -828,7 +1279,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    transition:
+        transform 0.15s ease,
+        border-color 0.15s ease;
 }
 
 .vc-quest-vault-card:hover {
@@ -865,6 +1318,22 @@
     border-radius: 6px;
 }
 
+.vc-quest-badge-expired {
+    background: rgba(237, 66, 69, 0.2);
+    color: #f23f43;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 6px;
+}
+
+.vc-quest-badge-expiry {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 6px;
+}
+
 .vc-quest-vault-card-reward {
     font-size: 12px;
     color: var(--text-muted);
@@ -883,7 +1352,7 @@
     font-family: monospace;
     font-size: 13px;
     font-weight: 700;
-    color: #57F287;
+    color: #57f287;
     letter-spacing: 1px;
     user-select: all;
 }
@@ -919,7 +1388,7 @@
 .vc-quest-stat-label {
     font-size: 11px;
     font-weight: 700;
-    color: var(--text-muted);
+    color: var(--text-muted, #b5bac1);
     text-transform: uppercase;
     letter-spacing: 0.5px;
 }
@@ -973,13 +1442,13 @@
 
 .vc-quest-chart-bar {
     width: 80%;
-    background: linear-gradient(180deg, #5865F2, #3b428a);
+    background: linear-gradient(180deg, #5865f2, #3b428a);
     border-radius: 4px 4px 0 0;
     transition: height 0.4s ease;
 }
 
 .vc-quest-chart-bar:hover {
-    background: linear-gradient(180deg, #7983f5, #5865F2);
+    background: linear-gradient(180deg, #7983f5, #5865f2);
 }
 
 .vc-quest-chart-label {
@@ -1011,4 +1480,595 @@
     height: 8px;
     border-radius: 50%;
     margin-right: 4px;
+}
+
+/* --- Developer Debug Mode Styling --- */
+.vc-quest-debug-container {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 2px 16px 2px;
+    animation: vc-quest-fade-in 0.3s ease;
+}
+
+.vc-quest-debug-header-cards {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: var(--background-secondary);
+    border-radius: 10px;
+    border: 1px solid var(--background-modifier-accent);
+}
+
+.vc-quest-debug-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+}
+
+.vc-quest-debug-chip-label {
+    color: var(--text-muted, #b5bac1);
+    font-weight: 600;
+}
+
+.vc-quest-debug-badge {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.vc-quest-debug-badge.ok {
+    background: rgba(35, 165, 89, 0.2);
+    color: #57f287;
+    border: 1px solid rgba(35, 165, 89, 0.4);
+}
+
+.vc-quest-debug-badge.err {
+    background: rgba(237, 66, 69, 0.2);
+    color: #ed4245;
+    border: 1px solid rgba(237, 66, 69, 0.4);
+}
+
+.vc-quest-debug-badge.idle {
+    background: rgba(240, 178, 50, 0.2);
+    color: #fee75c;
+    border: 1px solid rgba(240, 178, 50, 0.4);
+}
+
+.vc-quest-debug-badge.info {
+    background: rgba(88, 101, 242, 0.2);
+    color: #a1aeff;
+    border: 1px solid rgba(88, 101, 242, 0.4);
+}
+
+.vc-quest-debug-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-bottom: 1px solid var(--background-modifier-accent);
+    padding-bottom: 10px;
+}
+
+.vc-quest-debug-subtab {
+    background: var(--background-secondary, #2b2d31);
+    color: var(--text-muted, #b5bac1);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vc-quest-debug-subtab:hover {
+    background: var(--background-modifier-hover, rgba(255, 255, 255, 0.08));
+    color: var(--text-normal, #ffffff);
+}
+
+.vc-quest-debug-subtab.active {
+    background: var(--brand-experiment, #5865f2);
+    color: #ffffff;
+    border-color: transparent;
+}
+
+.vc-quest-debug-tab-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.vc-quest-debug-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: flex-end;
+}
+
+.vc-quest-debug-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--header-secondary, #b9bbbe);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+}
+
+.vc-quest-debug-select,
+.vc-quest-debug-input {
+    width: 100%;
+    height: 38px;
+    background: var(--background-tertiary, #1e1f22);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    border-radius: 6px;
+    color: var(--text-normal, #dbdee1);
+    font-size: 13px;
+    padding: 0 10px;
+    outline: none;
+    box-sizing: border-box;
+}
+
+.vc-quest-debug-select option {
+    background: var(--background-secondary, #2b2d31);
+    color: var(--text-normal, #dbdee1);
+}
+
+.vc-quest-debug-select:focus,
+.vc-quest-debug-input:focus {
+    border-color: var(--brand-experiment, #5865f2);
+}
+
+.vc-quest-debug-meta-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 10px 14px;
+    background: var(--background-secondary, #2b2d31);
+    border-radius: 8px;
+    font-size: 12px;
+    color: var(--text-muted, #b5bac1);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+}
+
+.vc-quest-debug-meta-box strong {
+    color: var(--header-primary, #ffffff);
+}
+
+.vc-quest-debug-meta-box code {
+    background: var(--background-tertiary, #111214);
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #a1aeff;
+    font-family: Consolas, monospace;
+}
+
+.vc-quest-debug-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.vc-quest-debug-warning {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--status-warning, #f0b232);
+    background: color-mix(in srgb, var(--status-warning, #f0b232) 12%, transparent);
+    color: var(--text-feedback-warning, #f0b232);
+    font-size: 13px;
+}
+
+.vc-quest-text-danger {
+    color: var(--text-feedback-critical, #f23f43);
+}
+
+.vc-quest-debug-json-pre {
+    background: var(--background-tertiary, #111214);
+    border: 1px solid var(--background-modifier-accent);
+    border-radius: 8px;
+    padding: 14px;
+    font-family: "Cascadia Code", Consolas, "Courier New", monospace;
+    font-size: 12px;
+    color: #40c057;
+    max-height: 400px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    line-height: 1.5;
+}
+
+.vc-quest-debug-probe-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vc-quest-debug-probe-card {
+    background: var(--background-secondary);
+    border-radius: 8px;
+    border: 1px solid var(--background-modifier-accent);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-quest-debug-probe-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.vc-quest-debug-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 380px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.vc-quest-debug-log-item {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--background-primary);
+    border-radius: 6px;
+    border-left: 3px solid var(--background-modifier-accent);
+    font-size: 13px;
+    transition: background 0.15s ease;
+}
+
+.vc-quest-debug-log-item.log-info {
+    border-left-color: #5865f2;
+}
+
+.vc-quest-debug-log-item.log-success {
+    border-left-color: #57f287;
+}
+
+.vc-quest-debug-log-item.log-warn {
+    border-left-color: #fee75c;
+}
+
+.vc-quest-debug-log-item.log-error {
+    border-left-color: #ed4245;
+}
+
+.vc-quest-debug-log-time {
+    color: var(--text-muted, #949ba4);
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    flex-shrink: 0;
+}
+
+.vc-quest-debug-log-badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.vc-quest-debug-log-badge.log-info {
+    background: rgba(88, 101, 242, 0.2);
+    color: #8591f5;
+}
+
+.vc-quest-debug-log-badge.log-success {
+    background: rgba(87, 242, 135, 0.2);
+    color: #57f287;
+}
+
+.vc-quest-debug-log-badge.log-warn {
+    background: rgba(254, 231, 92, 0.2);
+    color: #fee75c;
+}
+
+.vc-quest-debug-log-badge.log-error {
+    background: rgba(237, 66, 69, 0.2);
+    color: #ed4245;
+}
+
+.vc-quest-debug-log-msg {
+    color: var(--text-normal, #dbdee1);
+    word-break: break-word;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+
+/* ==========================================================================
+   In-Modal Settings View Styles
+   ========================================================================== */
+
+.vc-quest-settings-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    animation: vc-quest-fade-in 0.3s ease;
+}
+
+.vc-quest-settings-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(135deg, rgba(88, 101, 242, 0.12), rgba(235, 69, 158, 0.04));
+    border: 1px solid rgba(88, 101, 242, 0.25);
+    border-radius: 12px;
+    padding: 14px 18px;
+    gap: 12px;
+}
+
+.vc-quest-settings-main-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--header-primary, #ffffff);
+}
+
+.vc-quest-settings-main-desc {
+    margin: 4px 0 0 0;
+    font-size: 12px;
+    color: var(--text-muted, #949ba4);
+}
+
+.vc-quest-settings-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vc-quest-settings-section-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 4px;
+}
+
+.vc-quest-settings-section-icon {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.vc-quest-settings-section-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--header-primary, #ffffff);
+    letter-spacing: -0.2px;
+}
+
+.vc-quest-settings-section-sub {
+    display: block;
+    font-size: 11px;
+    color: var(--text-muted, #949ba4);
+    margin-top: 1px;
+}
+
+.vc-quest-settings-card {
+    background: var(--background-secondary, #2b2d31);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.06));
+    border-radius: 12px;
+    padding: 6px 14px;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.15s ease;
+}
+
+.vc-quest-settings-card:hover {
+    border-color: rgba(88, 101, 242, 0.25);
+}
+
+.vc-quest-settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.04));
+    gap: 16px;
+}
+
+.vc-quest-settings-row:last-child {
+    border-bottom: none;
+}
+
+.vc-quest-settings-row.vertical {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.vc-quest-settings-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+}
+
+.vc-quest-settings-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--header-primary, #ffffff);
+}
+
+.vc-quest-settings-hint {
+    font-size: 11px;
+    color: var(--text-muted, #949ba4);
+    line-height: 1.4;
+}
+
+.vc-quest-settings-hint code {
+    background: var(--background-tertiary, #1e1f22);
+    padding: 2px 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    color: var(--text-feedback-warning, #e0af68);
+    font-family: Consolas, monospace;
+}
+
+.vc-quest-settings-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-quest-settings-badge-val {
+    background: var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+    color: var(--text-normal, #dbdee1);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    min-width: 36px;
+    text-align: center;
+    font-family: Consolas, monospace;
+}
+
+.vc-quest-settings-badge-val.brand {
+    background: rgba(88, 101, 242, 0.2);
+    color: #8591f5;
+}
+
+/* Custom Range Slider */
+.vc-quest-settings-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 140px;
+    height: 6px;
+    background: var(--background-tertiary, #1e1f22);
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.vc-quest-settings-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--brand-experiment, #5865f2);
+    box-shadow: 0 0 6px rgba(88, 101, 242, 0.6);
+    cursor: pointer;
+    transition:
+        transform 0.1s ease,
+        box-shadow 0.15s ease;
+}
+
+.vc-quest-settings-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+    box-shadow: 0 0 10px rgba(88, 101, 242, 0.8);
+}
+
+/* Custom Modern Toggle Switch */
+.vc-quest-settings-toggle {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.vc-quest-settings-toggle input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+
+.vc-quest-settings-toggle-track {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--background-tertiary, #1e1f22);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.1));
+    transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 24px;
+}
+
+.vc-quest-settings-toggle-track::before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 2px;
+    bottom: 2px;
+    background-color: #ffffff;
+    transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.vc-quest-settings-toggle input:checked + .vc-quest-settings-toggle-track {
+    background-color: var(--brand-experiment, #5865f2);
+    border-color: var(--brand-experiment, #5865f2);
+}
+
+.vc-quest-settings-toggle input:checked + .vc-quest-settings-toggle-track::before {
+    transform: translateX(20px);
+}
+
+/* Modern Select Dropdown */
+.vc-quest-settings-select {
+    background: var(--background-tertiary, #1e1f22);
+    color: var(--text-normal, #dbdee1);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.1));
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 500;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+}
+
+.vc-quest-settings-select:focus {
+    border-color: var(--brand-experiment, #5865f2);
+}
+
+/* Modern Input Group */
+.vc-quest-settings-input-group {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+}
+
+.vc-quest-settings-text-input {
+    flex: 1;
+    background: var(--background-tertiary, #1e1f22);
+    border: 1px solid var(--background-modifier-accent, rgba(255, 255, 255, 0.1));
+    border-radius: 8px;
+    padding: 7px 12px;
+    color: var(--text-normal, #dbdee1);
+    font-size: 12px;
+    font-family: Consolas, monospace;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.vc-quest-settings-text-input:focus {
+    border-color: var(--brand-experiment, #5865f2);
 }

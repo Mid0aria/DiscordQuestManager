@@ -16,10 +16,14 @@ import { checkForUpdatesAndNotify } from "./api/updater";
 import { QuestHeaderButton } from "./components/QuestButton";
 import { openQuestManagerModal } from "./components/QuestModal";
 import { mountOverlay, unmountOverlay } from "./components/QuestOverlay";
+import { handleDevBridgeRequest, stopDevBridge, syncDevBridge } from "./core/devBridge";
 import { startExpiryWatcher, stopExpiryWatcher } from "./core/expiryWatcher";
 import { AppState, log, setRunning } from "./core/state";
+import { scanRegionsNow, startVpnScanner, stopVpnScanner } from "./core/vpnScanner";
 import { initQueue, stopAndCleanup } from "./core/worker";
 import { settings } from "./settings";
+
+let updateCheckTimer: ReturnType<typeof setTimeout> | null = null;
 
 export default definePlugin({
     name: "QuestManager",
@@ -31,6 +35,7 @@ export default definePlugin({
     settings,
     toolboxActions: {
         "Quest Manager": () => openQuestManagerModal(),
+        "Scan Regional Quests (VPN)": () => scanRegionsNow({ manual: true }),
         "Toggle Quest Overlay": () => {
             settings.store.showOverlay = !settings.store.showOverlay;
         }
@@ -47,22 +52,40 @@ export default definePlugin({
         }
     ],
 
-    addIconToToolBar(e: { toolbar: React.ReactNode[] | React.ReactNode; }) {
-        if (Array.isArray(e.toolbar)) {
-            return e.toolbar.unshift(
-                <ErrorBoundary noop={true}>
+    addIconToToolBar(e: { toolbar: any; }) {
+        if (!e) return;
+        try {
+            const btn = (
+                <ErrorBoundary noop={true} key="quest-manager-header-btn">
                     <QuestHeaderButton />
                 </ErrorBoundary>
             );
-        }
 
-        e.toolbar = [
-            <ErrorBoundary noop={true} key="quest-btn">
-                <QuestHeaderButton />
-            </ErrorBoundary>,
-            e.toolbar,
-        ];
+            if (typeof e.toolbar === "function") {
+                const origToolbar = e.toolbar;
+                e.toolbar = (...args: any[]) => {
+                    const res = origToolbar(...args);
+                    if (Array.isArray(res)) {
+                        if (res.some((item: any) => item?.key === "quest-manager-header-btn")) return res;
+                        return [btn, ...res];
+                    }
+                    return [btn, res];
+                };
+            } else if (Array.isArray(e.toolbar)) {
+                if (!e.toolbar.some((item: any) => item?.key === "quest-manager-header-btn")) {
+                    e.toolbar = [btn, ...e.toolbar];
+                }
+            } else if (e.toolbar) {
+                e.toolbar = [btn, e.toolbar];
+            } else {
+                e.toolbar = [btn];
+            }
+        } catch (err) {
+            console.error("[QuestManager] Failed to inject toolbar icon:", err);
+        }
     },
+
+    handleDevBridgeRequest,
 
     async start() {
         this.isRunning = true;
@@ -71,7 +94,7 @@ export default definePlugin({
         if (!this.isRunning) return;
 
         if (settings.store.autoCheckUpdates) {
-            setTimeout(() => checkForUpdatesAndNotify(), 10000);
+            updateCheckTimer = setTimeout(() => checkForUpdatesAndNotify(), 10000);
         }
 
         if (settings.store.autoStart) {
@@ -86,16 +109,22 @@ export default definePlugin({
             }
         }
 
-        log("QuestCompleter started successfully. 🚀", "success", true);
+        log("QuestManager started successfully. 🚀", "success", true);
 
         mountOverlay();
         startExpiryWatcher();
+        startVpnScanner();
+        syncDevBridge();
     },
 
     isRunning: false,
 
     stop() {
         this.isRunning = false;
+        if (updateCheckTimer) clearTimeout(updateCheckTimer);
+        updateCheckTimer = null;
+        stopDevBridge();
+        stopVpnScanner();
         stopAndCleanup();
         unmountOverlay();
         stopExpiryWatcher();

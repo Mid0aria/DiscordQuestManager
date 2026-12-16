@@ -1,51 +1,114 @@
-# Discord Quest Manager
+# Quest Manager
 
-<p align="center">
-  <img src="https://img.shields.io/github/license/Mid0aria/DiscordQuestManager?style=for-the-badge" alt="License">
-</p>
+A Vencord plugin that finds, enrolls in and completes Discord Quests, then keeps track of the rewards.
 
-An advanced, feature-rich **Vencord** plugin that automatically manages and completes Discord Quests for you, claims your rewards, and provides a beautiful interactive dashboard.
+## Features
 
-## ✨ Features
+- Completes video, desktop game, stream and activity quests
+- Scans for new quests in the background and enrolls automatically
+- Pauses on its own while you're in voice, playing, outside set hours or not idle
+- Backs off on Discord rate limits and fails quests whose progress stalls
+- Stores claimed codes and orbs with copy, mark-as-used and JSON export
+- Optional ExpressVPN scan for region-locked quests
+- Dashboard modal, floating overlay and in-app updater
 
-- **Automated Quest Completion:** Supports Video watching, Desktop Games, Streaming, and In-App Activity quests using spoofing techniques.
-- **Modern Dashboard UI:** A beautifully designed, premium user interface built natively into Discord with dark mode support and sleek progress bars.
-- **Floating Overlay:** Track your current quest progress with a live countdown without having to open the settings menu.
-- **Smart Queue System:** Automatically lines up unenrolled quests and processes them sequentially.
-- **Auto-Claim Rewards:** Configurable option to automatically claim rewards once a quest is successfully completed.
-- **Stealth & Safety Options:** Randomizes progress intervals to mimic human behavior. Optionally pauses the worker automatically when you enter a Voice Channel.
-- **Customizable Sorting:** Prioritize Video quests, Activity quests, or sort by expiration date.
+Game and stream quests need the desktop app.
 
-## 📦 Installation
+## Installation
 
-Since this is a Vencord user plugin, you need to have a local Vencord development environment set up.
+Requires a local [Vencord](https://github.com/Vendicated/Vencord) development setup.
 
-1. Open your terminal and navigate to your Vencord `src/userplugins/` directory.
-2. Clone this repository:
-    ```bash
-    git clone https://github.com/Mid0aria/DiscordQuestManager.git
-    cd QuestManager
-    ```
-3. Rebuild and inject Vencord:
-    ```bash
-    npm build
-    npm inject
-    ```
-4. Restart your Discord client.
+```bash
+git clone https://github.com/Mid0aria/DiscordQuestManager.git src/userplugins/QuestManager
+pnpm build
+```
 
-## 🛠️ Usage & Configuration
+Restart Discord and enable QuestManager. The dashboard opens from the header icon next to Inbox.
 
-Once installed, a new **Quest Manager** icon will appear in your Discord header bar (next to the Inbox and Help icons). Clicking it will open the Dashboard.
+## Settings
 
-You can also configure the plugin from `Settings > Vencord > Plugins > QuestManager`. Available options:
+Everything is configurable in the plugin settings or the dashboard's Settings tab.
 
-- **Auto Start:** Automatically start completing quests when Discord launches.
-- **Auto Claim Rewards:** Automatically collect the reward upon completion.
-- **Pause In Voice Channel:** Automatically pauses the quest worker if you join a Voice Channel to prevent conflicts.
-- **Randomize Progress:** Makes the progress intervals random instead of perfectly linear to avoid detection.
-- **Show Overlay:** Toggles the floating overlay on your screen.
-- **Quest Sorting Order:** Define the order in which quests are processed.
+### Queue and scanning
 
-## ⚠️ Disclaimer
+| Setting | Default | |
+|---|---|---|
+| `autoStart` | off | Start processing when Discord opens |
+| `autoScanNewQuests` | on | Check for new quests in the background |
+| `scanIntervalHours` | 4 | |
+| `initialScanDelaySec` | 20 | Delay before the first scan |
+| `autoEnrollNewQuests` | on | |
+| `autoStartOnNewQuests` | on | Start the worker after a scan enrolls something |
+| `enrollThrottleSec` | 3 | Gap between enrollments |
+| `questSortOrder` | video first | Or activity first, expiring soonest |
+| `autoRequeueFailed` | on | Retry a failed quest up to 2 times |
+| `delayBetweenQuests` | 5 s | |
 
-This plugin is for educational and theoretical purposes only. Automating Discord quests and spoofing game states may violate Discord's Terms of Service. Use at your own risk. The author is not responsible for any actions taken against your account.
+### Tasks
+
+| Setting | Default | |
+|---|---|---|
+| `enableVideoQuests` | on | |
+| `enableActivityQuests` | on | Game, stream and activity quests |
+| `videoPingIntervalSec` | 10 s | Seconds between video progress pings; videos play in real time |
+| `activityInterval` | 20 s | Activity heartbeat interval |
+| `stallTimeoutMin` | 5 | Fail a quest with no progress for this long |
+| `randomizeProgress` | on | Small jitter in timings |
+
+### Pausing
+
+| Setting | Default | |
+|---|---|---|
+| `pauseWhileInVoice` | off | |
+| `pauseOnGameConflict` | on | A real game or stream is running |
+| `runOnlyWhenIdle` | off | |
+| `runOnlyWhenOnline` | off | Pause while invisible or offline |
+| `enableScheduler` | off | Run only between `scheduleStartHour` (10) and `scheduleEndHour` (23) |
+
+### Rewards and notifications
+
+| Setting | Default | |
+|---|---|---|
+| `autoClaimRewards` | off | |
+| `notifyOnNew` | on | |
+| `logLevel` | completions only | Which notifications also pop up as toasts; all of them are listed in the Activity tab |
+| `enableExpiryWarnings` | on | `expiryWarningHours` before expiry (24) |
+| `playCompletionSound` | on | `soundTheme` and `soundVolume` |
+
+### Interface
+
+| Setting | Default | |
+|---|---|---|
+| `showOverlay` | on | `overlayStyle`, `overlayOpacity`, `overlayAutoHide` |
+| `autoCheckUpdates` | on | Check for plugin updates on startup |
+| `debugMode` | off | Debug tab and developer bridge |
+
+## ExpressVPN scan
+
+Uses the local MCP server built into the ExpressVPN desktop app.
+
+1. In ExpressVPN, open Add-ons and turn on the MCP server.
+2. Copy the URL it shows, e.g. `http://127.0.0.1:20090/mcp?token=...`.
+3. In Quest Manager, turn on `enableVpnScanner` and paste the URL into `vpnMcpUrl`.
+4. Pick countries with **Regions** in the dashboard header.
+
+`vpnCooldownSec` (10), `vpnConnectTimeoutSec` (25) and `vpnDisconnectAfterScan` (on) tune the switch between regions. Only loopback MCP URLs are accepted. See the [ExpressVPN MCP guide](https://www.expressvpn.com/support/mcp-server/).
+
+## Developer bridge
+
+With `debugMode` on, the plugin serves a local HTTP API on `127.0.0.1:47821` (`devBridgePort`). Copy the token from Debug → Dev Bridge.
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:47821/state
+```
+
+| Method | Path |
+|---|---|
+| GET | `/state`, `/quests`, `/quests/:id`, `/logs?since=<id>`, `/settings`, `/history`, `/theme?vars=<names>` |
+| POST | `/actions/scan`, `/actions/run`, `/actions/pause`, `/actions/resume`, `/actions/skip`, `/actions/enroll/:id` |
+
+Browser requests are rejected and the server stops when Debug Mode is turned off.
+
+## Disclaimer
+
+Automating quests or spoofing game activity may violate Discord's Terms of Service. Use at your own risk.
